@@ -1320,9 +1320,9 @@ namespace glabels
                 for ( const auto& row : rows )
                 {
                         FillJob job;
-                        job.quantity = row.value( "Qty", "1" ).toInt();
+                        job.quantity = row.value( model::ColumnMatcher::quantityColumn( header, mJobsModel.fieldNames() ), "1" ).toInt();
                         if ( job.quantity < 1 ) job.quantity = 1;
-                        job.doPrint = ( row.value( "Print", "1" ) != "0" );
+                        job.doPrint = ( row.value( model::ColumnMatcher::printFlagColumn( header, mJobsModel.fieldNames() ), "1" ) != "0" );
                         for ( const auto& f : mJobsModel.fieldNames() )
                         {
                                 if ( row.contains( f ) )
@@ -1544,11 +1544,11 @@ namespace glabels
                 QString printHeader;
                 for ( const QString& h : header )
                 {
-                        if ( qtyHeader.isEmpty() && h.compare( QStringLiteral( "Qty" ), Qt::CaseInsensitive ) == 0 )
+                        if ( qtyHeader.isEmpty() && model::ColumnMatcher::isQuantityColumn( h, labelFields ) )
                         {
                                 qtyHeader = h;
                         }
-                        if ( printHeader.isEmpty() && h.compare( QStringLiteral( "Print" ), Qt::CaseInsensitive ) == 0 )
+                        if ( printHeader.isEmpty() && model::ColumnMatcher::isPrintFlagColumn( h, labelFields ) )
                         {
                                 printHeader = h;
                         }

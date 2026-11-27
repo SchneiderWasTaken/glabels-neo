@@ -218,6 +218,46 @@ void TestDataInDesigner::matcherBlankAndMissingChoice()
 }
 
 
+void TestDataInDesigner::quantityAndPrintColumnsAreRecognisedByName()
+{
+        // Names people use for the quantity column
+        QVERIFY( ColumnMatcher::isQuantityColumn( "Qty" ) );
+        QVERIFY( ColumnMatcher::isQuantityColumn( "quantity" ) );
+        QVERIFY( ColumnMatcher::isQuantityColumn( "  Quantity  " ) );
+        QVERIFY( ColumnMatcher::isQuantityColumn( "Copies" ) );
+        QVERIFY( ColumnMatcher::isQuantityColumn( "Count" ) );
+        QVERIFY( ColumnMatcher::isQuantityColumn( "Labels" ) );
+        QVERIFY( ColumnMatcher::isQuantityColumn( "Number of labels" ) );
+        QVERIFY( ColumnMatcher::isQuantityColumn( "Qty." ) );
+
+        // Names people use for the print flag
+        QVERIFY( ColumnMatcher::isPrintFlagColumn( "Print" ) );
+        QVERIFY( ColumnMatcher::isPrintFlagColumn( "print?" ) );
+        QVERIFY( ColumnMatcher::isPrintFlagColumn( "Print " ) );
+
+        // Ordinary data columns are not control columns
+        QVERIFY( !ColumnMatcher::isControlColumn( "SKU" ) );
+        QVERIFY( !ColumnMatcher::isControlColumn( "Unit price" ) );
+        QVERIFY( !ColumnMatcher::isQuantityColumn( "Quantity of stock" ) );
+        QVERIFY( !ColumnMatcher::isPrintFlagColumn( "Printer" ) );
+
+        // A quantity name the label uses as a field stays data; exact "Qty" is unchanged
+        const QStringList fields = { "count", "SKU" };
+        QVERIFY( !ColumnMatcher::isQuantityColumn( "Count", fields ) );
+        QVERIFY( !ColumnMatcher::isQuantityColumn( "Number_of_labels", { "number of labels" } ) );
+        QVERIFY( ColumnMatcher::isQuantityColumn( "Copies", fields ) );
+        QVERIFY( ColumnMatcher::isQuantityColumn( "Qty", fields ) );
+
+        // The column that carries the quantity, with the old names as the fallback
+        const QStringList columns = { "SKU", "Copies", "Print?" };
+        QCOMPARE( ColumnMatcher::quantityColumn( columns ), QStringLiteral( "Copies" ) );
+        QCOMPARE( ColumnMatcher::printFlagColumn( columns ), QStringLiteral( "Print?" ) );
+        QCOMPARE( ColumnMatcher::quantityColumn( { "SKU" } ), QStringLiteral( "Qty" ) );
+        QCOMPARE( ColumnMatcher::printFlagColumn( { "SKU" } ), QStringLiteral( "Print" ) );
+        QCOMPARE( ColumnMatcher::quantityColumn( { "Count" }, { "count" } ), QStringLiteral( "Qty" ) );
+}
+
+
 void TestDataInDesigner::columnMapSurvivesSaveAndLoad()
 {
         Model model;

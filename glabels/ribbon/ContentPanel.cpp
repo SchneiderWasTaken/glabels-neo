@@ -1185,8 +1185,10 @@ namespace glabels::ribbon
 
                 // Columns: which label fields each one fills
                 QMap<QString,QStringList> fieldsByColumn;
+                QStringList labelFields;
                 for ( const auto& b : bindings )
                 {
+                        labelFields.append( b.field );
                         if ( b.match.isApplied() )
                         {
                                 fieldsByColumn[ b.match.column ].append( b.field );
@@ -1210,9 +1212,9 @@ namespace glabels::ribbon
                         QString useText;
                         bool    used = false;
                         bool    draggable = true;
-                        if ( model::ColumnMatcher::isControlColumn( col ) )
+                        if ( model::ColumnMatcher::isControlColumn( col, labelFields ) )
                         {
-                                useText   = col.compare( QStringLiteral( "Qty" ), Qt::CaseInsensitive ) == 0
+                                useText   = model::ColumnMatcher::isQuantityColumn( col, labelFields )
                                                     ? tr( "Quantity" ) : tr( "Print flag" );
                                 draggable = false;
                         }
@@ -1543,7 +1545,7 @@ namespace glabels::ribbon
                         for ( const QString& c : mModel->sourceColumns() )
                         {
                                 if ( !c.trimmed().isEmpty() &&
-                                     !model::ColumnMatcher::isControlColumn( c ) &&
+                                     !model::ColumnMatcher::isControlColumn( c, model::FieldBindings::fieldNames( *mModel ) ) &&
                                      !c.contains( QLatin1Char( '}' ) ) &&
                                      !c.contains( QLatin1Char( ':' ) ) )
                                 {

@@ -39,6 +39,7 @@ private slots:
         // No GUI
         void matcherPrefersChoiceThenNameThenNormalizedAndOnlySuggestsTheRest();
         void matcherBlankAndMissingChoice();
+        void quantityAndPrintColumnsAreRecognisedByName();
         void columnMapSurvivesSaveAndLoad();
         void fieldBindingsKnowComputedConstantAndUnusedFields();
         void fieldsComeFromBarcodeAndImageToo();

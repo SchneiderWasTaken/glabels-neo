@@ -35,6 +35,8 @@ private slots:
         void dataTabDefaultsToFillForPlainLabel();
         void dataTabOpensMergeForLegacyMerge();
         void fillCheckAllUncheckAllAndZebraAvailability();
+        void fillQuantityZeroPrintsNoLabels();
+        void fillRowFilterHidesWithoutChangingPrint();
 };
 
 

@@ -289,8 +289,7 @@ namespace glabels
 
                 if ( col == QUANTITY_COLUMN && role == Qt::EditRole )
                 {
-                        int q = value.toInt();
-                        job.quantity = ( q < 1 ) ? 1 : q;
+                        job.quantity = normalizedQuantity( value );
                         emit dataChanged( index, index, { role } );
                         return true;
                 }

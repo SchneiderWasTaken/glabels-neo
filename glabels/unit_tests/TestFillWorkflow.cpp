@@ -127,4 +127,131 @@ void TestFillWorkflow::fillCheckAllUncheckAllAndZebraAvailability()
 }
 
 
+void TestFillWorkflow::fillQuantityZeroPrintsNoLabels()
+{
+        model::Model model;
+        const auto& templates = model::Db::templates();
+        if ( templates.isEmpty() )
+        {
+                QSKIP( "No templates available in this build." );
+        }
+        model.setTmplate( templates.first() );
+
+        FillView fv;
+        fv.setModel( &model );
+
+        // Two default rows, each quantity 1 and Print-checked.
+        fv.addRowButton->click();
+        fv.addRowButton->click();
+        QCOMPARE( fv.fillRowCount(), 2 );
+
+        auto* jobsModel = qobject_cast<FillJobModel*>( fv.jobsTable->model() );
+        QVERIFY( jobsModel );
+
+        const auto qtyIndex = [&]( int row ) {
+                return jobsModel->index( row, FillJobModel::QUANTITY_COLUMN );
+        };
+
+        // Quantity 0 is accepted and means "print none of this row".
+        QVERIFY( jobsModel->setData( qtyIndex( 0 ), 0, Qt::EditRole ) );
+        QCOMPARE( jobsModel->data( qtyIndex( 0 ), Qt::EditRole ).toInt(), 0 );
+
+        // The row stays in the table.
+        QCOMPARE( jobsModel->rowCount(), 2 );
+
+        // Only the second row contributes labels: 0 + 1 = 1.
+        QCOMPARE( jobsModel->checkedQuantity(), 1 );
+        // Both rows are still checked rows.
+        QCOMPARE( jobsModel->checkedCount(), 2 );
+
+        // Printing is still available (one label will print).
+        QVERIFY( fv.printButton->isEnabled() );
+
+        // Setting the other row to 0 too means nothing prints.
+        QVERIFY( jobsModel->setData( qtyIndex( 1 ), 0, Qt::EditRole ) );
+        QCOMPARE( jobsModel->checkedQuantity(), 0 );
+        QVERIFY( !fv.printButton->isEnabled() );
+
+        // Negative and empty input still become 1, not 0.
+        QVERIFY( jobsModel->setData( qtyIndex( 0 ), -3, Qt::EditRole ) );
+        QCOMPARE( jobsModel->data( qtyIndex( 0 ), Qt::EditRole ).toInt(), 1 );
+        QVERIFY( jobsModel->setData( qtyIndex( 0 ), QString(), Qt::EditRole ) );
+        QCOMPARE( jobsModel->data( qtyIndex( 0 ), Qt::EditRole ).toInt(), 1 );
+}
+
+
+void TestFillWorkflow::fillRowFilterHidesWithoutChangingPrint()
+{
+        model::Model model;
+        const auto& templates = model::Db::templates();
+        if ( templates.isEmpty() )
+        {
+                QSKIP( "No templates available in this build." );
+        }
+        model.setTmplate( templates.first() );
+
+        FillView fv;
+        fv.setModel( &model );
+
+        auto* jobsModel = qobject_cast<FillJobModel*>( fv.jobsTable->model() );
+        QVERIFY( jobsModel );
+
+        // Three rows with a text column to filter on; the third has quantity 0.
+        QStringList fields;
+        fields << QStringLiteral( "name" );
+        jobsModel->setFieldNames( fields );
+
+        FillJob j0;
+        j0.quantity = 1;
+        j0.doPrint = true;
+        j0.values.insert( QStringLiteral( "name" ), QStringLiteral( "Alpha Red" ) );
+        FillJob j1;
+        j1.quantity = 2;
+        j1.doPrint = true;
+        j1.values.insert( QStringLiteral( "name" ), QStringLiteral( "Beta Blue" ) );
+        FillJob j2;
+        j2.quantity = 0;
+        j2.doPrint = true;
+        j2.values.insert( QStringLiteral( "name" ), QStringLiteral( "Alpha Green" ) );
+        QList<FillJob> jobs;
+        jobs << j0 << j1 << j2;
+        jobsModel->setJobs( jobs );
+        QCOMPARE( jobsModel->rowCount(), 3 );
+
+        // Baseline counts: labels 1 + 2 + 0, three checked rows.
+        const int checkedQuantityBefore = jobsModel->checkedQuantity();
+        const int checkedCountBefore = jobsModel->checkedCount();
+        QCOMPARE( checkedQuantityBefore, 3 );
+        QCOMPARE( checkedCountBefore, 3 );
+
+        // No filter: text is empty and every row is visible.
+        QCOMPARE( fv.rowFilter(), QString() );
+        QVERIFY( !fv.jobsTable->isRowHidden( 0 ) );
+        QVERIFY( !fv.jobsTable->isRowHidden( 1 ) );
+        QVERIFY( !fv.jobsTable->isRowHidden( 2 ) );
+
+        // "alpha" matches rows 0 and 2, hiding row 1 (case-insensitive).
+        fv.setRowFilter( QStringLiteral( "alpha" ) );
+        QVERIFY( !fv.jobsTable->isRowHidden( 0 ) );
+        QVERIFY( fv.jobsTable->isRowHidden( 1 ) );
+        QVERIFY( !fv.jobsTable->isRowHidden( 2 ) );
+
+        // Filtering must not change checked state or print counts.
+        QCOMPARE( jobsModel->checkedQuantity(), checkedQuantityBefore );
+        QCOMPARE( jobsModel->checkedCount(), checkedCountBefore );
+
+        // Check all / uncheck all still act on ALL rows, hidden or not.
+        fv.uncheckAllRows();
+        QCOMPARE( jobsModel->checkedCount(), 0 );
+        fv.checkAllRows();
+        QCOMPARE( jobsModel->checkedCount(), 3 );
+
+        // Clearing the filter shows every row again.
+        fv.setRowFilter( QString() );
+        QVERIFY( !fv.jobsTable->isRowHidden( 0 ) );
+        QVERIFY( !fv.jobsTable->isRowHidden( 1 ) );
+        QVERIFY( !fv.jobsTable->isRowHidden( 2 ) );
+}
+
+
 QTEST_MAIN( TestFillWorkflow )

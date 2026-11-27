@@ -284,10 +284,34 @@ namespace glabels
                 connect( &mGoogleSheetsClient, &datasource::ExternalDataFetcher::failed,
                          this, &FillView::onExternalFetchFailed );
 
+                // Row filter: a small search box above the jobs table.  It hides rows
+                // whose cells do not contain the text (case-insensitive, any column);
+                // it never changes which rows are checked or printed.
+                mFilterEdit = new QLineEdit( this );
+                mFilterEdit->setPlaceholderText( tr( "Filter rows" ) );
+                mFilterEdit->setAccessibleName( tr( "Filter rows" ) );
+                mFilterClearButton = new QToolButton( this );
+                mFilterClearButton->setText( tr( "Clear" ) );
+                mFilterClearButton->setToolButtonStyle( Qt::ToolButtonTextOnly );
+                mFilterClearButton->setEnabled( false );
+                mFilterCountLabel = new QLabel( this );
+                mFilterCountLabel->setProperty( "role", QStringLiteral( "caption" ) );
+                mFilterCountLabel->hide();
+                auto* filterRow = new QHBoxLayout();
+                filterRow->setSpacing( 6 );
+                filterRow->addWidget( mFilterEdit, 1 );
+                filterRow->addWidget( mFilterClearButton, 0 );
+                filterRow->addWidget( mFilterCountLabel, 0 );
+
                 // Middle row: jobs table on left, Sheet preview card on workWell on right (s12)
                 auto* middleRow = new QHBoxLayout();
                 middleRow->setSpacing( 16 );
-                middleRow->addWidget( jobsTable, 1 );
+                auto* tableCol = new QVBoxLayout();
+                tableCol->setContentsMargins( 0, 0, 0, 0 );
+                tableCol->setSpacing( 6 );
+                tableCol->addLayout( filterRow );
+                tableCol->addWidget( jobsTable, 1 );
+                middleRow->addLayout( tableCol, 1 );
 
                 auto* previewCard = new QGroupBox( tr("Sheet preview"), this );
                 previewCard->setProperty( "role", QStringLiteral( "card" ) );
@@ -354,6 +378,15 @@ namespace glabels
                          this, SLOT(onJobsDataChanged()) );
                 connect( jobsTable->selectionModel(), SIGNAL(selectionChanged(QItemSelection,QItemSelection)),
                          this, SLOT(onSelectionChanged()) );
+
+                // Re-apply the row filter after a model reset (setJobs / clear), so a
+                // filtered table never shows stale hidden rows.
+                connect( &mJobsModel, &QAbstractItemModel::modelReset,
+                         this, [this]() { applyRowFilter(); } );
+                connect( mFilterEdit, &QLineEdit::textChanged,
+                         this, [this]( const QString& ) { applyRowFilter(); } );
+                connect( mFilterClearButton, &QToolButton::clicked,
+                         this, [this]() { mFilterEdit->clear(); } );
         }
 
 
@@ -497,6 +530,88 @@ namespace glabels
         int FillView::fillRowCount() const
         {
                 return mJobsModel.jobs().size();
+        }
+
+
+        ///
+        /// Set the row filter text.  Empty text shows every row.
+        ///
+        void FillView::setRowFilter( const QString& text )
+        {
+                if ( !mFilterEdit )
+                {
+                        return;
+                }
+                mFilterEdit->blockSignals( true );
+                mFilterEdit->setText( text );
+                mFilterEdit->blockSignals( false );
+                applyRowFilter();
+        }
+
+
+        ///
+        /// Current row filter text ("" when no filter is active).
+        ///
+        QString FillView::rowFilter() const
+        {
+                return mFilterEdit ? mFilterEdit->text() : QString();
+        }
+
+
+        ///
+        /// Hide the rows whose cells do not contain the filter text, matching any
+        /// column case-insensitively.  This is a view concern only: checked state,
+        /// quantity and the print summary are untouched, so a hidden checked row
+        /// still prints.
+        ///
+        void FillView::applyRowFilter()
+        {
+                if ( !jobsTable )
+                {
+                        return;
+                }
+
+                const QString needle = mFilterEdit ? mFilterEdit->text().trimmed() : QString();
+                const QList<FillJob> jobs = mJobsModel.jobs();
+                const QStringList fields = mJobsModel.fieldNames();
+                const int total = jobs.size();
+                int visible = 0;
+
+                for ( int row = 0; row < total; ++row )
+                {
+                        bool match = needle.isEmpty();
+                        if ( !match )
+                        {
+                                const FillJob& job = jobs.at( row );
+                                QString haystack = QString::number( job.quantity );
+                                for ( const auto& field : fields )
+                                {
+                                        haystack += ' ';
+                                        haystack += job.values.value( field );
+                                }
+                                match = haystack.contains( needle, Qt::CaseInsensitive );
+                        }
+                        jobsTable->setRowHidden( row, !match );
+                        if ( match )
+                        {
+                                ++visible;
+                        }
+                }
+
+                const bool filtering = !needle.isEmpty();
+                if ( mFilterClearButton )
+                {
+                        mFilterClearButton->setEnabled( filtering );
+                }
+                if ( mFilterCountLabel )
+                {
+                        mFilterCountLabel->setVisible( filtering );
+                        if ( filtering )
+                        {
+                                mFilterCountLabel->setText( tr( "Showing %1 of %2 rows" )
+                                                                   .arg( visible ).arg( total ) );
+                        }
+                }
         }
 
 
@@ -869,6 +984,7 @@ namespace glabels
         ///
         void FillView::onJobsDataChanged()
         {
+                applyRowFilter();
                 onFormChanged();
         }
 
@@ -1320,8 +1436,7 @@ namespace glabels
                 for ( const auto& row : rows )
                 {
                         FillJob job;
-                        job.quantity = row.value( model::ColumnMatcher::quantityColumn( header, mJobsModel.fieldNames() ), "1" ).toInt();
-                        if ( job.quantity < 1 ) job.quantity = 1;
+                        job.quantity = normalizedQuantity( row.value( model::ColumnMatcher::quantityColumn( header, mJobsModel.fieldNames() ) ) );
                         job.doPrint = ( row.value( model::ColumnMatcher::printFlagColumn( header, mJobsModel.fieldNames() ), "1" ) != "0" );
                         for ( const auto& f : mJobsModel.fieldNames() )
                         {
@@ -1627,11 +1742,7 @@ namespace glabels
 
                         if ( !matchedExisting )
                         {
-                                job.quantity = qtyHeader.isEmpty() ? 1 : row.value( qtyHeader, QStringLiteral( "1" ) ).toInt();
-                                if ( job.quantity < 1 )
-                                {
-                                        job.quantity = 1;
-                                }
+                                job.quantity = qtyHeader.isEmpty() ? 1 : normalizedQuantity( row.value( qtyHeader ) );
                                 if ( !printHeader.isEmpty() )
                                 {
                                         const QString pv = row.value( printHeader, QStringLiteral( "1" ) ).trimmed().toLower();

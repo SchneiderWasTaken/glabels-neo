@@ -44,6 +44,7 @@
 
 class QFrame;
 class QLabel;
+class QLineEdit;
 class QPushButton;
 class QToolButton;
 
@@ -98,9 +99,18 @@ namespace glabels
                 QToolButton* linkGoogleSheetsButton{ nullptr };
                 QToolButton* refreshExternalSourceButton{ nullptr };
 
-                // Check / uncheck the Print flag on every fill job.
+                // Check / uncheck the Print flag on every fill job.  These act on
+                // ALL rows, including rows hidden by the row filter: a hidden,
+                // checked row still prints.
                 void checkAllRows();
                 void uncheckAllRows();
+
+                // Show only rows whose cells contain `text` (case-insensitive, any
+                // column).  Empty text shows every row.  Filtering only changes
+                // which rows are visible; it never changes a row's checked state,
+                // quantity, or the print summary.
+                void setRowFilter( const QString& text );
+                QString rowFilter() const;
 
                 // Number of fill rows currently staged in the jobs table.
                 int fillRowCount() const;
@@ -197,6 +207,7 @@ namespace glabels
                                         const QString&                      matchKeySetting,
                                         bool                                reapply = false );
                 void reapplySourceMapping();
+                void applyRowFilter();
                 void publishFillRows();
                 void updateUnmappedStrip();
                 bool ensureFreshExternalDataBeforePrint();
@@ -226,6 +237,10 @@ namespace glabels
                 QPushButton*             mBannerRefreshBtn{ nullptr };
                 QPushButton*             mBannerConfigureBtn{ nullptr };
                 QPushButton*             mBannerUnlinkBtn{ nullptr };
+
+                QLineEdit*               mFilterEdit{ nullptr };
+                QToolButton*             mFilterClearButton{ nullptr };
+                QLabel*                  mFilterCountLabel{ nullptr };
 
                 QFrame*                  mUnmappedStrip{ nullptr };
                 QLabel*                  mUnmappedLabel{ nullptr };

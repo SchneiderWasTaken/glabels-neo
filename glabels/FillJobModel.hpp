@@ -26,6 +26,7 @@
 #include <QAbstractTableModel>
 #include <QMap>
 #include <QStringList>
+#include <QVariant>
 
 
 namespace glabels
@@ -43,6 +44,22 @@ namespace glabels
                 bool                  doPrint{ true };
                 QMap<QString,QString> values;
         };
+
+
+        ///
+        /// Normalise a quantity the user typed, imported, or fetched from a source.
+        ///
+        /// Zero is a valid quantity and means "print none of this row": the row
+        /// stays in the table and contributes no labels.  Empty, non-numeric and
+        /// negative input all become 1 -- the default for a newly added row -- so
+        /// a blank Qty cell keeps the historical "print one" behaviour.
+        ///
+        inline int normalizedQuantity( const QVariant& value )
+        {
+                bool ok = false;
+                const int q = value.toString().trimmed().toInt( &ok );
+                return ( ok && q >= 0 ) ? q : 1;
+        }
 
 
         ///

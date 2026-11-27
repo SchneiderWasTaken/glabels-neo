@@ -522,7 +522,7 @@ namespace glabels::ribbon
                 auto* emptyL = new QVBoxLayout( emptyPage );
                 emptyL->setContentsMargins( 16, 12, 16, 12 );
                 auto* emptyCaption = new QLabel(
-                        tr( "Select an object to edit its content. Several objects at once: use the Arrange commands on the Home tab." ),
+                        tr( "Select an object to edit its content, or open the Data tab to place columns from a Google Sheet or Redash query. Several objects at once: use the Arrange commands on the Home tab." ),
                         emptyPage );
                 emptyCaption->setWordWrap( true );
                 emptyCaption->setProperty( "role", QStringLiteral( "caption" ) );
@@ -576,6 +576,17 @@ namespace glabels::ribbon
                                 mEditorStack->widget( i )->setSizePolicy( QSizePolicy::Preferred,
                                                                           i == current ? QSizePolicy::Preferred
                                                                                        : QSizePolicy::Ignored );
+                        }
+                        // Pages that are only a caption take just the room they need; the editors may grow
+                        const bool captionOnly = ( current == PAGE_EMPTY || current == PAGE_SHAPE || current == PAGE_LINE );
+                        if ( captionOnly && mEditorStack->widget( current ) && mEditorStack->widget( current )->layout() )
+                        {
+                                mEditorStack->setMaximumHeight(
+                                        mEditorStack->widget( current )->layout()->totalHeightForWidth( theme::Metrics::contentPanel - 1 ) );
+                        }
+                        else
+                        {
+                                mEditorStack->setMaximumHeight( QWIDGETSIZE_MAX );
                         }
                         mEditorStack->updateGeometry();
                 };

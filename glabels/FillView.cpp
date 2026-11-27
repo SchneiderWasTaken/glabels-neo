@@ -252,7 +252,7 @@ namespace glabels
                 stripLayout->setSpacing( 10 );
                 mUnmappedLabel = new QLabel( mUnmappedStrip );
                 mUnmappedLabel->setWordWrap( true );
-                mUnmappedBtn = new QPushButton( tr("Choose columns..."), mUnmappedStrip );
+                mUnmappedBtn = new QPushButton( tr("Map on Home..."), mUnmappedStrip );
                 stripLayout->addWidget( mUnmappedLabel, 1 );
                 stripLayout->addWidget( mUnmappedBtn );
                 mUnmappedStrip->hide();
@@ -705,9 +705,10 @@ namespace glabels
                 const bool show = mRibbonHosted && !names.isEmpty();
                 if ( show )
                 {
-                        mUnmappedLabel->setText(
-                                tr( "%n label field(s) have no column: %1", nullptr, names.size() )
-                                        .arg( names.join( QStringLiteral( ", " ) ) ) );
+                        const QString list = names.join( QStringLiteral( ", " ) );
+                        mUnmappedLabel->setText( names.size() == 1
+                                                 ? tr( "1 label field has no column: %1" ).arg( list )
+                                                 : tr( "%1 label fields have no column: %2" ).arg( names.size() ).arg( list ) );
                 }
                 mUnmappedStrip->setVisible( show );
         }

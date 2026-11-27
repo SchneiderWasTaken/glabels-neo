@@ -611,19 +611,24 @@ namespace glabels::ribbon
                 mFieldsSection->hide();
                 objLayout->addWidget( mFieldsSection );
 
-                // Variables section (hidden when empty)
+                // Variables section: counters and fixed values, edited on Data > Variables
                 mVariablesSection = new QWidget( inner );
                 auto* vSecLayout = new QVBoxLayout( mVariablesSection );
                 vSecLayout->setContentsMargins( 0, 0, 0, 0 );
                 vSecLayout->setSpacing( 0 );
-                vSecLayout->addWidget( makeSectionHeader( tr( "Variables" ), nullptr, 32, true, mVariablesSection ) );
+                QLabel* manageLink = nullptr;
+                vSecLayout->addWidget( makeSectionHeader( tr( "Variables" ), &manageLink, 32, true, mVariablesSection ) );
+                manageLink->setTextFormat( Qt::RichText );
+                manageLink->setText( tr( "<a href=\"#\">Manage...</a>" ) );
+                manageLink->setCursor( Qt::PointingHandCursor );
+                manageLink->setToolTip( tr( "Add or edit variables (Data > Variables)" ) );
+                connect( manageLink, &QLabel::linkActivated, this, &ContentPanel::manageVariablesRequested );
 
                 mVariablesListHost = new QWidget( mVariablesSection );
                 auto* vl = new QVBoxLayout( mVariablesListHost );
                 vl->setContentsMargins( 0, 0, 0, 0 );
                 vl->setSpacing( 0 );
                 vSecLayout->addWidget( mVariablesListHost );
-                mVariablesSection->hide();
                 objLayout->addWidget( mVariablesSection );
 
                 innerLayout->addStretch( 1 );
@@ -1477,7 +1482,13 @@ namespace glabels::ribbon
                 const auto& vars = mModel->constVariables();
                 if ( vars.isEmpty() )
                 {
-                        mVariablesSection->hide();
+                        auto* vl = qobject_cast<QVBoxLayout*>( mVariablesListHost->layout() );
+                        auto* hint = new QLabel( tr( "Counters and fixed values you can use as ${name}. None yet." ), mVariablesListHost );
+                        hint->setWordWrap( true );
+                        hint->setProperty( "role", QStringLiteral( "caption" ) );
+                        hint->setContentsMargins( 16, 4, 16, 10 );
+                        vl->addWidget( hint );
+                        mVariablesSection->show();
                 }
                 else
                 {

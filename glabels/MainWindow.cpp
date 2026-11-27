@@ -3187,6 +3187,8 @@ namespace glabels
                          [this]() { mFillView->refreshExternalSource(); } );
 
                 connect( mContentPanel, &ribbon::ContentPanel::columnAddRequested, this, &MainWindow::addFieldAsNewText );
+                connect( mContentPanel, &ribbon::ContentPanel::manageVariablesRequested, this,
+                         [this]() { fileShowVariablesPageAction->trigger(); } );
                 connect( mContentPanel, &ribbon::ContentPanel::rowsAndPrintRequested, this,
                          [this]() { fileShowFillPageAction->trigger(); } );
                 connect( mContentPanel, &ribbon::ContentPanel::disconnectSourceRequested, this,

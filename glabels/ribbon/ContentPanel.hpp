@@ -113,6 +113,9 @@ namespace glabels::ribbon
                 /// Unlink the data source.
                 void disconnectSourceRequested();
 
+                /// Open the Variables page (Data > Variables) to add or edit variables.
+                void manageVariablesRequested();
+
                 /// Go to the Fill page: choose rows, set quantities, print.
                 void rowsAndPrintRequested();
 

@@ -389,6 +389,14 @@ namespace glabels
 
                 if ( mModel )
                 {
+                        // MainWindow frees its model before its child widgets: forget it, so closing the
+                        // window on this page does not run restoreMerge() against a deleted model
+                        connect( mModel, &QObject::destroyed, this, [this]()
+                        {
+                                mModel = nullptr;
+                                mInstalled = false;
+                                mSavedMerge = nullptr;
+                        } );
                         connect( mModel, SIGNAL(changed()), this, SLOT(onModelChanged()) );
                         connect( mModel, &model::Model::externalDataSourceChanged,
                                  this, &FillView::onExternalSourceChanged );

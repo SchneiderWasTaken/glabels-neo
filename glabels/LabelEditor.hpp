@@ -32,6 +32,7 @@
 #include <QPointF>
 #include <QRectF>
 #include <QScrollArea>
+#include <QStringList>
 #include <QWidget>
 
 
@@ -100,6 +101,14 @@ namespace glabels
 
 
                 /////////////////////////////////////
+                // Drop feedback
+                /////////////////////////////////////
+        public:
+                /// What dropping the dragged column would do to this object, as a caption
+                static QString dropCaptionText( const QString& field, const model::ModelObject* object );
+
+
+                /////////////////////////////////////
                 // Zoom operations
                 /////////////////////////////////////
         public:
@@ -155,6 +164,12 @@ namespace glabels
                 void           bindFieldAt( const QString& field, model::Point p, model::ModelObject* object );
                 void           drawDropTargetLayer( QPainter* painter );
                 model::ModelObject* dropTargetAt( model::Distance x, model::Distance y ) const;
+
+                /// When dropping "field" on "object" would rebind a lone unmapped ${old} token: its name
+                QString        rebindOldFieldFor( const QString& field, model::ModelObject* object ) const;
+                QString        dropCaptionTextFor( const QString& field, model::ModelObject* object ) const;
+                void           drawDropCaption( QPainter* painter );
+                void           drawUnmappedFieldsOverlay( QPainter* painter );
                 SnapContext    buildSnapContext( bool excludeSelected,
                                                  const model::ModelObject* excludeObject = nullptr ) const;
                 QRectF         selectionSnapBounds() const;
@@ -179,6 +194,7 @@ namespace glabels
                 void drawSelectRegionLayer( QPainter* painter );
                 void drawSnapGuidesLayer( QPainter* painter );
                 void drawSnapCaption( QPainter* painter );
+                void drawCaption( QPainter* painter, const QPointF& anchor, const QStringList& lines );
 
 
                 /////////////////////////////////////
@@ -226,6 +242,8 @@ namespace glabels
                 bool                 mShowRowData{ false };
                 int                  mPreviewRow{ 0 };
                 model::ModelObject*  mDropTarget{ nullptr };
+                QString              mDropField;   ///< the column being dragged over the label, if any
+                QPointF              mDropPos;     ///< where that column is being dragged
                 bool                 mGridVisible;
 
                 double               mGridSpacing;

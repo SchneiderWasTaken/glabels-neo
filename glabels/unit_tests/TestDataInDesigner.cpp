@@ -318,6 +318,24 @@ void TestDataInDesigner::fieldsComeFromBarcodeAndImageToo()
 }
 
 
+void TestDataInDesigner::dropCaptionTextDescribesWhatTheDropDoes()
+{
+        // The captions say what bindFieldAt does to each kind of drop target
+        ModelTextObject text;
+        ModelBarcodeObject barcode;
+        ModelImageObject image;
+
+        QCOMPARE( LabelEditor::dropCaptionText( QStringLiteral( "SKU" ), nullptr ),
+                  QStringLiteral( "Add “SKU”" ) );
+        QCOMPARE( LabelEditor::dropCaptionText( QStringLiteral( "SKU" ), &text ),
+                  QStringLiteral( "Insert “SKU”" ) );
+        QCOMPARE( LabelEditor::dropCaptionText( QStringLiteral( "SKU" ), &barcode ),
+                  QStringLiteral( "Bind barcode to “SKU”" ) );
+        QCOMPARE( LabelEditor::dropCaptionText( QStringLiteral( "SKU" ), &image ),
+                  QStringLiteral( "Use “SKU” as image file" ) );
+}
+
+
 void TestDataInDesigner::dropOnObjectsBindsThemAndDropOnEmptyLabelCreatesText()
 {
         MainWindow win;
@@ -430,6 +448,80 @@ void TestDataInDesigner::dropIsOneUndoStep()
         auto* restored = dynamic_cast<ModelTextObject*>( mdl->objectList().first() );
         QVERIFY( restored != nullptr );
         QCOMPARE( restored->text(), QStringLiteral( "A" ) );
+}
+
+
+void TestDataInDesigner::dropOnUnmappedPlaceholderRebindsItToTheColumn()
+{
+        MainWindow win;
+        win.resize( 1440, 900 );
+
+        auto* mdl = new Model();
+        mdl->setTmplate( makeTemplate() );
+        auto* text = new ModelTextObject();
+        text->setText( QStringLiteral( "${price}" ) );
+        text->setPosition( Distance::pt( 20 ), Distance::pt( 20 ) );
+        text->setSize( Distance::pt( 90 ), Distance::pt( 24 ) );
+        mdl->addObject( text );
+        mdl->setExternalDataSource( makeSheetSource() );
+
+        win.setModel( mdl );
+        win.show();
+        QCoreApplication::processEvents();
+
+        QList<QMap<QString,QString>> rows;
+        rows.append( { { "SKU", "A-1" }, { "Unit price", "9.99" } } );
+        mdl->setSourceData( { "SKU", "Unit price" }, rows );
+
+        LabelEditor* editor = win.labelEditor();
+
+        // "Unit price" only resembles ${price}: the field still needs a column
+        bool priceNeedsColumn = false;
+        for ( const auto& b : FieldBindings::compute( *mdl, mdl->sourceColumns() ) )
+        {
+                if ( b.field == QStringLiteral( "price" ) ) { priceNeedsColumn = b.needsColumn(); }
+        }
+        QVERIFY( priceNeedsColumn );
+
+        // Dropping it on the lone ${price} rebinds that field instead of adding a second token
+        dropColumn( editor, centerOf( editor, text ), QStringLiteral( "Unit price" ) );
+        QCOMPARE( text->text(), QStringLiteral( "${price}" ) );
+        QCOMPARE( mdl->externalDataSource().columnMap.value( QStringLiteral( "price" ) ),
+                  QStringLiteral( "Unit price" ) );
+
+        bool priceStillNeedsColumn = false;
+        for ( const auto& b : FieldBindings::compute( *mdl, mdl->sourceColumns() ) )
+        {
+                if ( b.field == QStringLiteral( "price" ) ) { priceStillNeedsColumn = b.needsColumn(); }
+        }
+        QVERIFY( !priceStillNeedsColumn );
+
+        // One undo reverses the rebind, text untouched
+        QAction* undo = nullptr;
+        for ( auto* a : win.findChildren<QAction*>() )
+        {
+                if ( a->shortcut() == QKeySequence( QKeySequence::Undo ) ) { undo = a; break; }
+        }
+        QVERIFY( undo != nullptr );
+        QVERIFY( undo->isEnabled() );
+        undo->trigger();
+        QCoreApplication::processEvents();
+
+        QVERIFY( mdl->externalDataSource().columnMap.isEmpty() );
+        auto* restored = dynamic_cast<ModelTextObject*>( mdl->objectList().first() );
+        QVERIFY( restored != nullptr );
+        QCOMPARE( restored->text(), QStringLiteral( "${price}" ) );
+
+        // A ${field} chip that is not a source column is not a rebind: it is inserted
+        {
+                QMimeData mime;
+                mime.setText( QStringLiteral( "${notacolumn}" ) );
+                dropMime( editor, centerOf( editor, restored ), mime );
+        }
+        auto* afterChip = dynamic_cast<ModelTextObject*>( mdl->objectList().first() );
+        QVERIFY( afterChip != nullptr );
+        QCOMPARE( afterChip->text(), QStringLiteral( "${price} ${notacolumn}" ) );
+        QVERIFY( mdl->externalDataSource().columnMap.isEmpty() );
 }
 
 
@@ -592,6 +684,58 @@ void TestDataInDesigner::showRowDataChangesWhatTheEditorDraws()
         editor->setShowRowData( false );
         QCoreApplication::processEvents();
         QCOMPARE( editor->grab().toImage(), placeholders );
+}
+
+
+void TestDataInDesigner::showRowDataOutlinesFieldsThatHaveNoColumn()
+{
+        MainWindow win;
+        win.resize( 1440, 900 );
+
+        auto* mdl = new Model();
+        mdl->setTmplate( makeTemplate() );
+        auto* text = new ModelTextObject();
+        text->setText( QStringLiteral( "${sku}" ) );
+        text->setPosition( Distance::pt( 20 ), Distance::pt( 20 ) );
+        text->setSize( Distance::pt( 180 ), Distance::pt( 40 ) );
+        mdl->addObject( text );
+
+        // The row carries no value for ${sku}, so the object renders empty either way.
+        // Mapping the field to "leave blank" is a choice: no warning.  No mapping at all
+        // means the field needs a column: the editor outlines the object.
+        ExternalDataSource blank = makeSheetSource();
+        blank.columnMap.insert( QStringLiteral( "sku" ), QString() );
+        mdl->setExternalDataSource( blank );
+
+        win.setModel( mdl );
+        win.show();
+        QCoreApplication::processEvents();
+
+        LabelEditor* editor = win.labelEditor();
+        QVERIFY( editor );
+
+        QList<QMap<QString,QString>> rows;
+        rows.append( { { "sku", "" } } );
+        mdl->setFillRows( rows );
+
+        editor->setShowRowData( true );
+        QCoreApplication::processEvents();
+        const QImage blankOn = editor->grab().toImage();
+
+        mdl->setExternalDataSource( makeSheetSource() );
+        QCoreApplication::processEvents();
+        const QImage unmappedOn = editor->grab().toImage();
+        QVERIFY( unmappedOn != blankOn );
+
+        // The outline belongs to Show row data: with placeholders shown there is none
+        editor->setShowRowData( false );
+        QCoreApplication::processEvents();
+        const QImage unmappedOff = editor->grab().toImage();
+
+        mdl->setExternalDataSource( blank );
+        QCoreApplication::processEvents();
+        const QImage blankOff = editor->grab().toImage();
+        QCOMPARE( unmappedOff, blankOff );
 }
 
 

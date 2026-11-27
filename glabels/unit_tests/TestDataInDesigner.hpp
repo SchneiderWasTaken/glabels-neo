@@ -42,14 +42,17 @@ private slots:
         void columnMapSurvivesSaveAndLoad();
         void fieldBindingsKnowComputedConstantAndUnusedFields();
         void fieldsComeFromBarcodeAndImageToo();
+        void dropCaptionTextDescribesWhatTheDropDoes();
 
         // Offscreen GUI
         void dropOnObjectsBindsThemAndDropOnEmptyLabelCreatesText();
         void dropIsOneUndoStep();
+        void dropOnUnmappedPlaceholderRebindsItToTheColumn();
         void panelListsColumnsAndOffersChoicesForFieldsThatNeedOne();
         void panelEmptyStateOffersToConnect();
         void showRowDataChangesWhatTheEditorDraws();
         void panelTabsFollowSelectionAndMappingsCanBeChanged();
+        void showRowDataOutlinesFieldsThatHaveNoColumn();
         void captureWorkflowShots();
 };
 

@@ -26,6 +26,9 @@
 #include "ribbon/ContentPanel.hpp"
 #include "theme/Theme.hpp"
 
+#include "model/ColorNode.hpp"
+#include "model/ExternalDataSource.hpp"
+#include "model/FieldBinding.hpp"
 #include "model/FrameCd.hpp"
 #include "model/FrameEllipse.hpp"
 #include "model/FrameRect.hpp"
@@ -39,6 +42,7 @@
 #include "model/ModelLineObject.hpp"
 #include "model/ModelTextObject.hpp"
 #include "model/Markup.hpp"
+#include "model/RawText.hpp"
 #include "model/Settings.hpp"
 #include "model/Size.hpp"
 #include "model/TextNode.hpp"
@@ -49,7 +53,9 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPalette>
+#include <QPolygonF>
 #include <QRegularExpression>
+#include <QSet>
 #include <QtMath>
 
 #include <algorithm>
@@ -82,6 +88,60 @@ namespace
         const QColor  selectRegionFillColor( 192, 192, 255, 128 );
         const QColor  selectRegionOutlineColor( 0, 0, 255, 128 );
         const double  selectRegionOutlineWidthPixels = 3;
+
+
+        ///
+        /// The field name when a text is exactly one `${field}` token, e.g. "${price}".
+        ///
+        QString singleTokenField( const QString& text )
+        {
+                static const QRegularExpression re( QStringLiteral( R"(^\$\{([^}:]+)\}$)" ) );
+                const auto m = re.match( text.trimmed() );
+                if ( m.hasMatch() )
+                {
+                        return m.captured( 1 ).trimmed();
+                }
+                return QString();
+        }
+
+
+        ///
+        /// Every field name an object refers to: in text, barcode data, image file names and colors.
+        ///
+        QSet<QString> objectFieldNames( const glabels::model::ModelObject* object )
+        {
+                QSet<QString> names;
+
+                auto noteText = [&]( const QString& text )
+                {
+                        const glabels::model::RawText raw( text );
+                        for ( const auto& field : raw.fields() )
+                        {
+                                names.insert( field.fieldName() );
+                        }
+                };
+                auto noteColor = [&]( const glabels::model::ColorNode& node )
+                {
+                        if ( node.isField() )
+                        {
+                                names.insert( node.key() );
+                        }
+                };
+
+                noteText( object->text() );
+                noteText( object->bcData() );
+                if ( object->filenameNode().isField() )
+                {
+                        names.insert( object->filenameNode().data() );
+                }
+                noteColor( object->textColorNode() );
+                noteColor( object->lineColorNode() );
+                noteColor( object->fillColorNode() );
+                noteColor( object->bcColorNode() );
+                noteColor( object->shadowColorNode() );
+
+                return names;
+        }
 }
 
 
@@ -1507,6 +1567,10 @@ namespace glabels
 
                         /* Screen-space overlays (snap cursor caption). */
                         drawSnapCaption( &painter );
+
+                        /* Editor-only overlays: unmapped-field warnings and the drop caption. */
+                        drawUnmappedFieldsOverlay( &painter );
+                        drawDropCaption( &painter );
                 }
         }
 
@@ -1516,8 +1580,12 @@ namespace glabels
         //
         void LabelEditor::dragEnterEvent( QDragEnterEvent *event )
         {
-                if ( event->mimeData()->hasFormat( ribbon::ContentPanel::columnMimeType() ) )
+                QString field;
+                if ( fieldFromMime( event->mimeData(), field ) )
                 {
+                        mDropField = field;
+                        mDropPos   = event->position();
+                        update();
                         event->acceptProposedAction();
                 }
                 else if ( event->mimeData()->hasUrls()   ||
@@ -1546,14 +1614,12 @@ namespace glabels
                         transform.scale( mScale, mScale );
                         transform.translate( mX0.pt(), mY0.pt() );
                         const QPointF pWorld = transform.inverted().map( event->position() );
-                        model::ModelObject* target = dropTargetAt(
-                                                                       model::Distance::pt( pWorld.x() ),
-                                                                       model::Distance::pt( pWorld.y() ) );
-                        if ( target != mDropTarget )
-                        {
-                                mDropTarget = target;
-                                update();
-                        }
+                        mDropTarget = dropTargetAt(
+                                                      model::Distance::pt( pWorld.x() ),
+                                                      model::Distance::pt( pWorld.y() ) );
+                        mDropField = field;
+                        mDropPos   = event->position();
+                        update();
                         event->acceptProposedAction();
                         return;
                 }
@@ -1595,8 +1661,12 @@ namespace glabels
                 if ( fieldFromMime( event->mimeData(), field ) )
                 {
                         model::ModelObject* target = dropTargetAt( xWorld, yWorld );
+                        const QString rebind = rebindOldFieldFor( field, target );
                         mDropTarget = nullptr;
-                        mUndoRedoModel->checkpoint( target ? tr("Bind field") : tr("Add field") );
+                        mDropField.clear();
+                        const QString undoText = !rebind.isEmpty() ? tr( "Rebind field" )
+                                                 : ( target ? tr( "Bind field" ) : tr( "Add field" ) );
+                        mUndoRedoModel->checkpoint( undoText );
                         bindFieldAt( field, p, target );
                         emit fieldDropped();
                         event->acceptProposedAction();
@@ -1634,9 +1704,10 @@ namespace glabels
         //
         void LabelEditor::dragLeaveEvent( QDragLeaveEvent *event )
         {
-                if ( mDropTarget )
+                if ( mDropTarget || !mDropField.isEmpty() )
                 {
                         mDropTarget = nullptr;
+                        mDropField.clear();
                         update();
                 }
                 QWidget::dragLeaveEvent( event );
@@ -1712,14 +1783,27 @@ namespace glabels
 
                 if ( auto* text = dynamic_cast<model::ModelTextObject*>( object ) )
                 {
-                        QString t = text->text();
-                        if ( !t.contains( token ) )
+                        const QString rebind = rebindOldFieldFor( field, object );
+                        if ( !rebind.isEmpty() )
                         {
-                                if ( !t.isEmpty() && !t.endsWith( QLatin1Char( ' ' ) ) && !t.endsWith( QLatin1Char( '\n' ) ) )
+                                // The object holds nothing but an unmapped ${old} token: point that
+                                // field at the dropped column instead of appending a second token,
+                                // the same mapping the panel's "Needs a column" choice records.
+                                model::ExternalDataSource src = mModel->externalDataSource();
+                                src.columnMap.insert( rebind, field );
+                                mModel->setExternalDataSource( src );
+                        }
+                        else
+                        {
+                                QString t = text->text();
+                                if ( !t.contains( token ) )
                                 {
-                                        t += QLatin1Char( ' ' );
+                                        if ( !t.isEmpty() && !t.endsWith( QLatin1Char( ' ' ) ) && !t.endsWith( QLatin1Char( '\n' ) ) )
+                                        {
+                                                t += QLatin1Char( ' ' );
+                                        }
+                                        text->setText( t + token );
                                 }
-                                text->setText( t + token );
                         }
                 }
                 else if ( auto* barcode = dynamic_cast<model::ModelBarcodeObject*>( object ) )
@@ -1770,6 +1854,167 @@ namespace glabels
                 painter->drawRect( QRectF( 0, 0, mDropTarget->w().pt(), mDropTarget->h().pt() ) );
 
                 painter->restore();
+        }
+
+
+        ///
+        /// When the object is a text that holds nothing but a lone ${old} token that no column
+        /// fills, and "field" is a real source column with another name: the field to rebind.
+        ///
+        QString LabelEditor::rebindOldFieldFor( const QString& field, model::ModelObject* object ) const
+        {
+                auto* text = dynamic_cast<model::ModelTextObject*>( object );
+                if ( !text || !mModel )
+                {
+                        return QString();
+                }
+
+                const QString oldField = singleTokenField( text->text() );
+                if ( oldField.isEmpty() || field == oldField )
+                {
+                        return QString();
+                }
+                if ( !mModel->sourceColumns().contains( field ) ||
+                     !mModel->externalDataSource().isValid() )
+                {
+                        return QString();
+                }
+
+                for ( const auto& b : model::FieldBindings::compute( *mModel, mModel->sourceColumns() ) )
+                {
+                        if ( b.field == oldField )
+                        {
+                                return b.needsColumn() ? oldField : QString();
+                        }
+                }
+                return QString();
+        }
+
+
+        ///
+        /// What dropping the dragged column would do to this object, as a caption.
+        ///
+        QString LabelEditor::dropCaptionText( const QString& field, const model::ModelObject* object )
+        {
+                if ( dynamic_cast<const model::ModelTextObject*>( object ) )
+                {
+                        return tr( "Insert “%1”" ).arg( field );
+                }
+                if ( dynamic_cast<const model::ModelBarcodeObject*>( object ) )
+                {
+                        return tr( "Bind barcode to “%1”" ).arg( field );
+                }
+                if ( dynamic_cast<const model::ModelImageObject*>( object ) )
+                {
+                        return tr( "Use “%1” as image file" ).arg( field );
+                }
+                return tr( "Add “%1”" ).arg( field );
+        }
+
+
+        ///
+        /// Caption for the column being dragged over the label right now, rebind included.
+        ///
+        QString LabelEditor::dropCaptionTextFor( const QString& field, model::ModelObject* object ) const
+        {
+                const QString rebind = rebindOldFieldFor( field, object );
+                if ( !rebind.isEmpty() )
+                {
+                        return tr( "Rebind “%1” to “%2”" )
+                                       .arg( QStringLiteral( "${%1}" ).arg( rebind ), field );
+                }
+                return dropCaptionText( field, object );
+        }
+
+
+        ///
+        /// Caption pill near the pointer while a column is dragged over the label
+        /// (in widget/screen pixel coordinates).
+        ///
+        void LabelEditor::drawDropCaption( QPainter* painter )
+        {
+                if ( mDropField.isEmpty() )
+                {
+                        return;
+                }
+
+                model::ModelObject* target = nullptr;
+                if ( mDropTarget && mModel->objectList().contains( mDropTarget ) )
+                {
+                        target = mDropTarget;
+                }
+                drawCaption( painter, mDropPos, { dropCaptionTextFor( mDropField, target ) } );
+        }
+
+
+        ///
+        /// While Show row data is on, an object whose ${field} has no column resolves to
+        /// empty and is invisible: outline such objects and say which field is missing
+        /// (in widget/screen pixel coordinates; editor-only, never printed).
+        ///
+        void LabelEditor::drawUnmappedFieldsOverlay( QPainter* painter )
+        {
+                if ( !mModel || !mShowRowData )
+                {
+                        return;
+                }
+
+                const QList<model::FieldBinding> bindings =
+                        model::FieldBindings::compute( *mModel, mModel->sourceColumns() );
+
+                QSet<QString> needingNames;
+                for ( const auto& b : model::FieldBindings::needingColumn( bindings ) )
+                {
+                        needingNames.insert( b.field );
+                }
+                if ( needingNames.isEmpty() )
+                {
+                        return;
+                }
+
+                const QColor warn = theme::Theme::instance().palette().warn;
+
+                for ( model::ModelObject* object : mModel->objectList() )
+                {
+                        QStringList fields;
+                        for ( const QString& name : objectFieldNames( object ) )
+                        {
+                                if ( needingNames.contains( name ) )
+                                {
+                                        fields.append( name );
+                                }
+                        }
+                        if ( fields.isEmpty() )
+                        {
+                                continue;
+                        }
+                        fields.sort();
+
+                        QTransform t;
+                        t.scale( mScale, mScale );
+                        t.translate( mX0.pt(), mY0.pt() );
+                        t.translate( object->x0().pt(), object->y0().pt() );
+                        t = t * object->matrix();
+
+                        const double w = object->w().pt();
+                        const double h = object->h().pt();
+                        const QPolygonF box = t.map( QPolygonF( QRectF( 0, 0, w, h ) ) );
+
+                        painter->save();
+                        QPen pen( warn, 2.0, Qt::DashLine );
+                        pen.setCosmetic( true );
+                        painter->setPen( pen );
+                        painter->setBrush( Qt::NoBrush );
+                        painter->drawPolygon( box );
+                        painter->restore();
+
+                        QStringList lines;
+                        for ( const QString& field : fields )
+                        {
+                                lines.append( tr( "${%1} · no column" ).arg( field ) );
+                        }
+                        drawCaption( painter, box.first(), lines );
+                }
         }
 
 
@@ -2174,6 +2419,21 @@ namespace glabels
                         return;
                 }
 
+                drawCaption( painter, mLastCursorWidgetPos, lines );
+        }
+
+
+        ///
+        /// Draw a small caption pill near a point (in widget/screen pixel coordinates)
+        ///
+        void
+        LabelEditor::drawCaption( QPainter* painter, const QPointF& anchor, const QStringList& lines )
+        {
+                if ( lines.isEmpty() )
+                {
+                        return;
+                }
+
                 painter->save();
 
                 const auto& pal = theme::Theme::instance().palette();
@@ -2195,16 +2455,16 @@ namespace glabels
                 const double boxW = std::ceil( maxTextW ) + 2.0 * pad;
                 const double boxH = std::ceil( textH ) + 2.0 * pad;
 
-                double x = mLastCursorWidgetPos.x() + 14.0;
-                double y = mLastCursorWidgetPos.y() + 14.0;
+                double x = anchor.x() + 14.0;
+                double y = anchor.y() + 14.0;
                 const double margin = 4.0;
                 if ( x + boxW > width() - margin )
                 {
-                        x = std::max( margin, mLastCursorWidgetPos.x() - 14.0 - boxW );
+                        x = std::max( margin, anchor.x() - 14.0 - boxW );
                 }
                 if ( y + boxH > height() - margin )
                 {
-                        y = std::max( margin, mLastCursorWidgetPos.y() - 14.0 - boxH );
+                        y = std::max( margin, anchor.y() - 14.0 - boxH );
                 }
 
                 const QRectF boxRect( x, y, boxW, boxH );

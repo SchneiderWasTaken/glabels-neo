@@ -1598,6 +1598,7 @@ namespace glabels
                         mDropTarget = nullptr;
                         mUndoRedoModel->checkpoint( target ? tr("Bind field") : tr("Add field") );
                         bindFieldAt( field, p, target );
+                        emit fieldDropped();
                         event->acceptProposedAction();
                         update();
                         return;

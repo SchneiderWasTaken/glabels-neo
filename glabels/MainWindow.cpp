@@ -3183,6 +3183,9 @@ namespace glabels
                 connect( mContentPanel, &ribbon::ContentPanel::refreshSourceRequested, this,
                          [this]() { mFillView->refreshExternalSource(); } );
 
+                // A drop selects the object it landed on; keep the columns in view for the next drop
+                connect( mLabelEditor, &LabelEditor::fieldDropped, mContentPanel, &ribbon::ContentPanel::revealDataSection );
+
                 connect( mContentPanel, &ribbon::ContentPanel::columnChosen, this,
                          [this]( const QString& field, const QString& column )
                          {

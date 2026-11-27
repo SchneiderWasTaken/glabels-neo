@@ -1032,6 +1032,14 @@ namespace glabels
                          [this]() { mFillView->refreshExternalSource(); } );
                 dataGrp->addWidget( mHomeRefreshSourceBtn );
 
+                // The last step of the workflow: pick rows, set quantities, print (Data > Fill)
+                auto* homeRows = new Btn( Btn::Size::Large, Btn::Variant::Standard, dataGrp );
+                homeRows->setText( tr( "Rows and print" ) );
+                homeRows->setIconName( QStringLiteral( "table-2" ) );
+                homeRows->setToolTip( tr( "Choose rows, set quantities and print (Data > Fill)" ) );
+                connect( homeRows, &QAbstractButton::clicked, this, [this]() { fileShowFillPageAction->trigger(); } );
+                dataGrp->addWidget( homeRows );
+
                 // 4. Arrange (collapse priority 3)
                 auto* arrangeGrp = home->addGroup( tr( "Arrange" ), QStringLiteral( "bring-to-front" ), 3 );
                 auto* orderCol = new QVBoxLayout();

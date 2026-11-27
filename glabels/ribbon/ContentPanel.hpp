@@ -36,6 +36,7 @@
 class QCheckBox;
 class QVBoxLayout;
 class QScrollArea;
+class QTabBar;
 class QTimer;
 class QToolButton;
 
@@ -81,7 +82,7 @@ namespace glabels::ribbon
                 /// Source name and sync status from the Fill view (Data section header).
                 void setSourceStatus( const QString& title, const QString& status, bool isError, bool isBusy );
 
-                /// Scroll the Data section into view.
+                /// Show the Data tab (columns, mapping) instead of the Object tab.
                 void revealDataSection();
 
                 /// MIME type of a dragged data column (payload: the column name, UTF-8).
@@ -122,6 +123,8 @@ namespace glabels::ribbon
                 void syncFieldButtons();
                 void buildDataSection( QWidget* parent, QVBoxLayout* into );
                 void stepPreviewRow( int delta );
+                void showTab( int index );
+                void updateTabBadge( int nNeedingColumn );
                 void updateRowNav();
 
                 model::Model*   mModel{ nullptr };
@@ -151,6 +154,9 @@ namespace glabels::ribbon
 
                 // Data section: the linked source, its columns, and the fields that still need one
                 QScrollArea*    mScroll{ nullptr };
+                QTabBar*        mTabBar{ nullptr };
+                QWidget*        mObjectTab{ nullptr };
+                bool            mHadSource{ false };
                 QWidget*        mDataSection{ nullptr };
                 QLabel*         mDataCaption{ nullptr };
                 QWidget*        mDataEmptyBox{ nullptr };

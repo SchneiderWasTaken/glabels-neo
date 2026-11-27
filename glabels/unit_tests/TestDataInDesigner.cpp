@@ -44,6 +44,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDir>
@@ -531,6 +532,8 @@ void TestDataInDesigner::panelEmptyStateOffersToConnect()
         standalone.setModel( &model );
         standalone.resize( 300, 700 );
         standalone.show();
+        // Without a source the panel opens on the Object tab; the Data tab is one click away
+        standalone.revealDataSection();
         QCoreApplication::processEvents();
         auto* panel = &standalone;
 
@@ -591,3 +594,73 @@ void TestDataInDesigner::showRowDataChangesWhatTheEditorDraws()
 
 
 QTEST_MAIN( TestDataInDesigner )
+
+
+///
+/// Not a check: with GLABELS_THEME_SCREENSHOTS set, writes a screenshot of each step of the
+/// data workflow so the layout can be reviewed.  Skipped otherwise.
+///
+void TestDataInDesigner::captureWorkflowShots()
+{
+        const QString shotDir = qEnvironmentVariable( "GLABELS_THEME_SCREENSHOTS" );
+        if ( shotDir.isEmpty() )
+        {
+                QSKIP( "GLABELS_THEME_SCREENSHOTS not set" );
+        }
+        QDir().mkpath( shotDir );
+
+        MainWindow win;
+        win.resize( 1440, 900 );
+
+        auto* mdl = new Model();
+        mdl->setTmplate( makeTemplate() );
+        auto* sku = new ModelTextObject();
+        sku->setText( QStringLiteral( "${SKU}" ) );
+        sku->setPosition( Distance::pt( 16 ), Distance::pt( 16 ) );
+        sku->setSize( Distance::pt( 120 ), Distance::pt( 28 ) );
+        mdl->addObject( sku );
+        auto* price = new ModelTextObject();
+        price->setText( QStringLiteral( "Price ${price}" ) );
+        price->setPosition( Distance::pt( 16 ), Distance::pt( 56 ) );
+        price->setSize( Distance::pt( 160 ), Distance::pt( 28 ) );
+        mdl->addObject( price );
+
+        win.setModel( mdl );
+        win.show();
+        QCoreApplication::processEvents();
+        auto save = [&]( const char* name )
+        {
+                QTest::qWait( 250 );
+                win.grab().save( shotDir + QLatin1Char( '/' ) + QLatin1String( name ) + QStringLiteral( ".png" ) );
+        };
+
+        save( "w01-no-source" );
+
+        mdl->setExternalDataSource( makeSheetSource() );
+        save( "w02-source-no-rows" );
+
+        QList<QMap<QString,QString>> rows;
+        rows.append( { { "SKU", "A-1" }, { "Unit price", "9.99" }, { "Qty", "2" } } );
+        rows.append( { { "SKU", "B-2" }, { "Unit price", "4.50" }, { "Qty", "1" } } );
+        mdl->setSourceData( { "SKU", "Unit price", "Qty" }, rows );
+        mdl->setFillRows( { { { "SKU", "A-1" }, { "price", "" } }, { { "SKU", "B-2" }, { "price", "" } } } );
+        save( "w03-connected-needs-column" );
+
+        mdl->selectObject( sku );
+        save( "w04-object-selected" );
+
+        mdl->unselectAll();
+        mdl->setExternalDataSource( mdl->externalDataSource() );
+        auto* panel = win.contentPanel();
+        for ( auto* c : panel->findChildren<QCheckBox*>() )
+        {
+                if ( c->text() == QStringLiteral( "Show row data" ) && c->isEnabled() ) { c->setChecked( true ); }
+        }
+        save( "w05-show-row-data" );
+
+        for ( auto* a : win.findChildren<QAction*>() )
+        {
+                if ( a->shortcut() == QKeySequence( Qt::CTRL | Qt::Key_5 ) ) { a->trigger(); break; }
+        }
+        save( "w06-fill-page" );
+}

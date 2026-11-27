@@ -38,6 +38,8 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollArea>
+#include <QScrollBar>
+#include <QTabBar>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -58,6 +60,12 @@ namespace glabels::ribbon
                         PAGE_IMAGE   = 3,
                         PAGE_SHAPE   = 4,
                         PAGE_LINE    = 5
+                };
+
+                enum TabIndex
+                {
+                        TAB_OBJECT = 0,
+                        TAB_DATA   = 1
                 };
 
                 /// Draggable, double-clickable field/variable row: grip + mono ${key} chip + preview value.
@@ -408,6 +416,16 @@ namespace glabels::ribbon
                 // Top header: "Content" + selected type
                 root->addWidget( makeSectionHeader( tr( "Content" ), &mTypeCaption, 40, false, this ) );
 
+                // Object / Data tabs: what the selected object holds, or where the data comes from
+                mTabBar = new QTabBar( this );
+                mTabBar->setExpanding( true );
+                mTabBar->setDrawBase( false );
+                mTabBar->setFocusPolicy( Qt::TabFocus );
+                mTabBar->addTab( tr( "Object" ) );
+                mTabBar->addTab( tr( "Data" ) );
+                mTabBar->setAccessibleName( tr( "Content panel section" ) );
+                root->addWidget( mTabBar );
+
                 // Scrollable body
                 mScroll = new QScrollArea( this );
                 auto* scroll = mScroll;
@@ -419,6 +437,13 @@ namespace glabels::ribbon
                 auto* innerLayout = new QVBoxLayout( inner );
                 innerLayout->setContentsMargins( 0, 0, 0, 0 );
                 innerLayout->setSpacing( 0 );
+
+                // Everything about the selected object lives in one container so the tabs can swap it
+                mObjectTab = new QWidget( inner );
+                auto* objLayout = new QVBoxLayout( mObjectTab );
+                objLayout->setContentsMargins( 0, 0, 0, 0 );
+                objLayout->setSpacing( 0 );
+                innerLayout->addWidget( mObjectTab );
 
                 // Stacked editor section
                 mEditorStack = new FitStackedWidget( inner );
@@ -472,7 +497,7 @@ namespace glabels::ribbon
                 lineL->addWidget( lineCaption );
                 mEditorStack->addWidget( linePage );
 
-                innerLayout->addWidget( mEditorStack );
+                objLayout->addWidget( mEditorStack );
 
                 // A stacked widget is as tall as its tallest page; size it to the current page so
                 // that short pages sit at the top and the Fields list follows directly (s03..s08).
@@ -496,6 +521,7 @@ namespace glabels::ribbon
                 dataLayout->setSpacing( 0 );
                 buildDataSection( mDataSection, dataLayout );
                 innerLayout->addWidget( mDataSection );
+                mDataSection->hide();
 
                 mDataTimer = new QTimer( this );
                 mDataTimer->setSingleShot( true );
@@ -515,7 +541,7 @@ namespace glabels::ribbon
                 fl->setSpacing( 0 );
                 fSecLayout->addWidget( mFieldsListHost );
                 mFieldsSection->hide();
-                innerLayout->addWidget( mFieldsSection );
+                objLayout->addWidget( mFieldsSection );
 
                 // Variables section (hidden when empty)
                 mVariablesSection = new QWidget( inner );
@@ -530,11 +556,13 @@ namespace glabels::ribbon
                 vl->setSpacing( 0 );
                 vSecLayout->addWidget( mVariablesListHost );
                 mVariablesSection->hide();
-                innerLayout->addWidget( mVariablesSection );
+                objLayout->addWidget( mVariablesSection );
 
                 innerLayout->addStretch( 1 );
                 scroll->setWidget( inner );
                 root->addWidget( scroll, 1 );
+
+                connect( mTabBar, &QTabBar::currentChanged, this, &ContentPanel::showTab );
 
                 connect( &theme::Theme::instance(), &theme::Theme::changed,
                          this, &ContentPanel::onThemeChanged );
@@ -706,6 +734,7 @@ namespace glabels::ribbon
                                  this, &ContentPanel::scheduleDataRefresh );
                 }
                 refreshFieldsAndVariables();
+                mHadSource = false;
                 mDataSignature.clear();
                 rebuildDataSection();
         }
@@ -735,10 +764,46 @@ namespace glabels::ribbon
 
         void ContentPanel::revealDataSection()
         {
-                if ( mScroll && mDataSection )
+                if ( mTabBar )
                 {
-                        mScroll->ensureWidgetVisible( mDataSection, 0, 8 );
+                        mTabBar->setCurrentIndex( TAB_DATA );
                 }
+        }
+
+
+        ///
+        /// Swap between the object editor (with its Fields and Variables) and the Data section.
+        ///
+        void ContentPanel::showTab( int index )
+        {
+                if ( !mObjectTab || !mDataSection )
+                {
+                        return;
+                }
+                const bool data = ( index == TAB_DATA );
+                mObjectTab->setVisible( !data );
+                mDataSection->setVisible( data );
+                if ( mScroll )
+                {
+                        mScroll->verticalScrollBar()->setValue( 0 );
+                }
+        }
+
+
+        ///
+        /// The Data tab carries a warning colour and a count while label fields still have no column.
+        ///
+        void ContentPanel::updateTabBadge( int nNeedingColumn )
+        {
+                if ( !mTabBar )
+                {
+                        return;
+                }
+                const bool needs = nNeedingColumn > 0;
+                mTabBar->setTabText( TAB_DATA, needs ? tr( "Data · %1 to map" ).arg( nNeedingColumn ) : tr( "Data" ) );
+                mTabBar->setTabTextColor( TAB_DATA, needs ? theme::Theme::instance().palette().warn : QColor() );
+                mTabBar->setTabToolTip( TAB_DATA, needs ? tr( "%n label field(s) have no column yet", nullptr, nNeedingColumn )
+                                                        : tr( "Columns of the linked data source" ) );
         }
 
 
@@ -757,7 +822,7 @@ namespace glabels::ribbon
         ///
         void ContentPanel::buildDataSection( QWidget* parent, QVBoxLayout* into )
         {
-                into->addWidget( makeSectionHeader( tr( "Data" ), &mDataCaption, 40, false, parent ) );
+                into->addWidget( makeSectionHeader( tr( "Source" ), &mDataCaption, 40, false, parent ) );
 
                 auto* body = new QWidget( parent );
                 auto* bl = new QVBoxLayout( body );
@@ -1047,6 +1112,13 @@ namespace glabels::ribbon
                 // Fields that still need a column
                 const QList<model::FieldBinding> needs = model::FieldBindings::needingColumn( bindings );
                 const bool showNeeds = hasSource && !columns.isEmpty() && !needs.isEmpty();
+                updateTabBadge( showNeeds ? static_cast<int>( needs.size() ) : 0 );
+                if ( hasSource != mHadSource )
+                {
+                        // Connecting a source opens its columns; unlinking returns to the object editor
+                        mTabBar->setCurrentIndex( hasSource ? TAB_DATA : TAB_OBJECT );
+                        mHadSource = hasSource;
+                }
                 mNeedsHeader->setVisible( showNeeds );
                 mNeedsHost->setVisible( showNeeds );
                 if ( showNeeds )
@@ -1151,6 +1223,14 @@ namespace glabels::ribbon
                         mTypeCaption->clear();
                         mEditorStack->setCurrentIndex( PAGE_EMPTY );
                         break;
+                }
+
+                // Follow the selection: an object with content opens its editor; with nothing to edit,
+                // a linked source shows its columns instead
+                if ( mTabBar )
+                {
+                        const bool editable = ( kind == SelectionKind::Text || kind == SelectionKind::Barcode || kind == SelectionKind::Image );
+                        mTabBar->setCurrentIndex( ( editable || !mHadSource ) ? TAB_OBJECT : TAB_DATA );
                 }
         }
 

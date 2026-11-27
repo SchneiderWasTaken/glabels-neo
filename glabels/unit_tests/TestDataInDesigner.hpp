@@ -49,6 +49,7 @@ private slots:
         void panelListsColumnsAndOffersChoicesForFieldsThatNeedOne();
         void panelEmptyStateOffersToConnect();
         void showRowDataChangesWhatTheEditorDraws();
+        void captureWorkflowShots();
 };
 
 

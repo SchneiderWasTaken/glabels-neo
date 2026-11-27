@@ -65,6 +65,7 @@ namespace glabels
                 void pointerMoved( model::Point p );
                 void pointerExited();
                 void modeChanged();
+                void fieldDropped();     // a data column was dropped on the label
 
 
                 /////////////////////////////////////

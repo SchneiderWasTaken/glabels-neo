@@ -2013,7 +2013,8 @@ namespace glabels
                         {
                                 lines.append( tr( "${%1} · no column" ).arg( field ) );
                         }
-                        drawCaption( painter, box.first(), lines );
+                        const QRectF bounds = box.boundingRect();
+                        drawCaption( painter, box.first(), lines, &bounds );
                 }
         }
 
@@ -2427,7 +2428,7 @@ namespace glabels
         /// Draw a small caption pill near a point (in widget/screen pixel coordinates)
         ///
         void
-        LabelEditor::drawCaption( QPainter* painter, const QPointF& anchor, const QStringList& lines )
+        LabelEditor::drawCaption( QPainter* painter, const QPointF& anchor, const QStringList& lines, const QRectF* avoid )
         {
                 if ( lines.isEmpty() )
                 {
@@ -2467,9 +2468,21 @@ namespace glabels
                         y = std::max( margin, anchor.y() - 14.0 - boxH );
                 }
 
+                if ( avoid )
+                {
+                        // A warning about an object sits just above it (below when there is no room), so it
+                        // never covers the text it is about
+                        x = std::max( margin, std::min( avoid->left(), width() - margin - boxW ) );
+                        y = avoid->top() - boxH - 4.0;
+                        if ( y < margin )
+                        {
+                                y = avoid->bottom() + 4.0;
+                        }
+                }
+
                 const QRectF boxRect( x, y, boxW, boxH );
                 painter->setBrush( pal.panel );
-                painter->setPen( QPen( pal.line2, 1.0 ) );
+                painter->setPen( QPen( avoid ? pal.warn : pal.line2, 1.0 ) );
                 painter->drawRoundedRect( boxRect, radius, radius );
 
                 painter->setPen( pal.ink );

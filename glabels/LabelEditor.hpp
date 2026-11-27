@@ -194,7 +194,8 @@ namespace glabels
                 void drawSelectRegionLayer( QPainter* painter );
                 void drawSnapGuidesLayer( QPainter* painter );
                 void drawSnapCaption( QPainter* painter );
-                void drawCaption( QPainter* painter, const QPointF& anchor, const QStringList& lines );
+                void drawCaption( QPainter* painter, const QPointF& anchor, const QStringList& lines,
+                                         const QRectF* avoid = nullptr );
 
 
                 /////////////////////////////////////

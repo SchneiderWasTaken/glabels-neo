@@ -259,9 +259,10 @@ void TestRibbon::mainWindowTabPageSyncAndSelection()
         win.ribbonBar()->setCurrentTab( TabId::Deploy, true );
         QCOMPARE( win.pageStack()->currentIndex(), static_cast<int>( PageId::Deploy ) );
 
-        // Data remembers last sub-page, and the active Data page toggle is ENABLED and CHECKED
+        // Data remembers last sub-page, and the active Data page toggle is ENABLED and CHECKED.
+        // A plain (no-merge) label defaults to the Fill sub-page.
         win.ribbonBar()->setCurrentTab( TabId::Data, true );
-        QCOMPARE( win.pageStack()->currentIndex(), static_cast<int>( PageId::Merge ) );
+        QCOMPARE( win.pageStack()->currentIndex(), static_cast<int>( PageId::Fill ) );
 
         auto findActionByShortcut = [&]( Qt::Key key ) -> QAction*
         {
@@ -279,7 +280,9 @@ void TestRibbon::mainWindowTabPageSyncAndSelection()
         QAction* fillAct  = findActionByShortcut( Qt::Key_5 );
         QVERIFY( mergeAct && varsAct && fillAct );
         QVERIFY( mergeAct->isEnabled() );
-        QVERIFY( mergeAct->isChecked() );
+        QVERIFY( fillAct->isEnabled() );
+        QVERIFY( fillAct->isChecked() );
+        QVERIFY( !mergeAct->isChecked() );
         QVERIFY( !varsAct->isChecked() );
 
         // Trigger Variables action (Ctrl+4) and verify Data remembers it and marks it checked+enabled

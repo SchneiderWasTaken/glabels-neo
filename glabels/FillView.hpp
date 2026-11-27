@@ -98,6 +98,13 @@ namespace glabels
                 QToolButton* linkGoogleSheetsButton{ nullptr };
                 QToolButton* refreshExternalSourceButton{ nullptr };
 
+                // Check / uncheck the Print flag on every fill job.
+                void checkAllRows();
+                void uncheckAllRows();
+
+                // Number of fill rows currently staged in the jobs table.
+                int fillRowCount() const;
+
                 void openExternalSourceDialog(
                         model::ExternalSourceKind preferredKind = model::ExternalSourceKind::Redash );
                 void refreshExternalSource();

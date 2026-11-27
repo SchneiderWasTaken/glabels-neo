@@ -104,6 +104,9 @@ namespace glabels
                 int checkedQuantity() const;
                 int checkedCount() const;
 
+                // Set the Print flag on every job (Check all / Uncheck all).
+                void setAllDoPrint( bool enabled );
+
 
                 /////////////////////////////////
                 // QAbstractTableModel

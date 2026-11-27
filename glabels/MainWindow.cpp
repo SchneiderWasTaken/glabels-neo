@@ -238,6 +238,18 @@ namespace glabels
 
                 mRibbonBar->setWelcomeMode( false );
                 mShellStack->setCurrentIndex( 0 );
+
+                // Data tab sub-page default: legacy merge files keep Merge; everything else (a live
+                // source, staged fill rows, or a plain label) opens on Fill.
+                if ( mModel->merge() && !mModel->merge()->keys().isEmpty() )
+                {
+                        mLastDataSubPage = ribbon::DataSubPage::Merge;
+                }
+                else
+                {
+                        mLastDataSubPage = ribbon::DataSubPage::Fill;
+                }
+
                 switchToPage( ribbon::PageId::Editor, true );
 
                 manageActions();
@@ -257,6 +269,7 @@ namespace glabels
                 connect( mModel.get(), SIGNAL(sizeChanged()), this, SLOT(onLabelChanged()) );
                 connect( mModel.get(), &model::Model::mergeSourceChanged, this, [this]() { syncFieldDropButtons(); } );
                 connect( mModel.get(), &model::Model::variablesChanged, this, [this]() { syncFieldDropButtons(); } );
+                connect( mModel.get(), &model::Model::externalDataSourceChanged, this, [this]() { updatePrintLiveDataNotice(); } );
                 connect( mUndoRedoModel.get(), SIGNAL(changed()), this, SLOT(onUndoRedoChanged()) );
         }
 
@@ -1011,19 +1024,21 @@ namespace glabels
                 // 3b. Data: connect a Google Sheet or Redash query without leaving the designer.
                 //     The columns then appear in the Content panel, ready to drag onto the label.
                 auto* dataGrp = home->addGroup( tr( "Data" ), QStringLiteral( "database" ), 2 );
-                auto* homeSheets = new Btn( Btn::Size::Large, Btn::Variant::Standard, dataGrp );
-                homeSheets->setText( tr( "Google Sheets..." ) );
-                homeSheets->setIconName( QStringLiteral( "file-spreadsheet" ) );
-                connect( homeSheets, &QAbstractButton::clicked, this,
+                auto* homeConnect = new ribbon::RibbonDropButton(
+                        tr( "Connect" ), QStringLiteral( "database" ), Btn::Size::Large, dataGrp );
+                homeConnect->setToolTip( tr( "Connect a Google Sheet or a Redash query, or bring in rows from a CSV or Excel file" ) );
+                auto* homeConnectMenu = new QMenu( homeConnect );
+                connect( homeConnectMenu->addAction( tr( "Google Sheets..." ) ), &QAction::triggered, this,
                          [this]() { mFillView->openExternalSourceDialog( model::ExternalSourceKind::GoogleSheets ); } );
-                dataGrp->addWidget( homeSheets );
-
-                auto* homeRedash = new Btn( Btn::Size::Large, Btn::Variant::Standard, dataGrp );
-                homeRedash->setText( tr( "Redash..." ) );
-                homeRedash->setIconName( QStringLiteral( "database" ) );
-                connect( homeRedash, &QAbstractButton::clicked, this,
+                connect( homeConnectMenu->addAction( tr( "Redash..." ) ), &QAction::triggered, this,
                          [this]() { mFillView->openExternalSourceDialog( model::ExternalSourceKind::Redash ); } );
-                dataGrp->addWidget( homeRedash );
+                homeConnectMenu->addSeparator();
+                connect( homeConnectMenu->addAction( tr( "CSV file..." ) ), &QAction::triggered, this,
+                         [this]() { importRowsFromFile( false ); } );
+                connect( homeConnectMenu->addAction( tr( "Excel file..." ) ), &QAction::triggered, this,
+                         [this]() { importRowsFromFile( true ); } );
+                homeConnect->setMenu( homeConnectMenu );
+                dataGrp->addWidget( homeConnect );
 
                 mHomeRefreshSourceBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, dataGrp );
                 mHomeRefreshSourceBtn->setText( tr( "Refresh" ) );
@@ -1288,20 +1303,34 @@ namespace glabels
                 connect( fillClear, &QAbstractButton::clicked, mFillView->clearButton, &QAbstractButton::click );
                 mDataFillRowsGroup->addWidget( fillClear );
 
-                mDataFillLiveGroup = tab->addGroup( tr( "Live data" ), QStringLiteral( "database" ) );
-                auto* fillSheets = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillLiveGroup );
-                fillSheets->setText( tr( "Google Sheets..." ) );
-                fillSheets->setIconName( QStringLiteral( "file-spreadsheet" ) );
-                connect( fillSheets, &QAbstractButton::clicked,
-                         mFillView->linkGoogleSheetsButton, &QAbstractButton::click );
-                mDataFillLiveGroup->addWidget( fillSheets );
+                auto* fillCheckCol = new QVBoxLayout();
+                fillCheckCol->setContentsMargins( 0, 8, 0, 0 );
+                fillCheckCol->setSpacing( 2 );
+                auto* fillCheckAll = new Btn( Btn::Size::Small, Btn::Variant::Standard, mDataFillRowsGroup );
+                fillCheckAll->setText( tr( "Check all" ) );
+                fillCheckAll->setIconName( QStringLiteral( "circle-check" ) );
+                connect( fillCheckAll, &QAbstractButton::clicked, mFillView, &FillView::checkAllRows );
+                fillCheckCol->addWidget( fillCheckAll );
 
-                auto* fillRedash = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillLiveGroup );
-                fillRedash->setText( tr( "Redash..." ) );
-                fillRedash->setIconName( QStringLiteral( "database" ) );
-                connect( fillRedash, &QAbstractButton::clicked,
+                auto* fillUncheckAll = new Btn( Btn::Size::Small, Btn::Variant::Standard, mDataFillRowsGroup );
+                fillUncheckAll->setText( tr( "Uncheck all" ) );
+                fillUncheckAll->setIconName( QStringLiteral( "circle" ) );
+                connect( fillUncheckAll, &QAbstractButton::clicked, mFillView, &FillView::uncheckAllRows );
+                fillCheckCol->addWidget( fillUncheckAll );
+                mDataFillRowsGroup->addLayout( fillCheckCol );
+
+                mDataFillLiveGroup = tab->addGroup( tr( "Live data" ), QStringLiteral( "database" ) );
+                auto* connectDrop = new ribbon::RibbonDropButton(
+                        tr( "Connect" ), QStringLiteral( "database" ), Btn::Size::Large, mDataFillLiveGroup );
+                auto* connectMenu = new QMenu( connectDrop );
+                auto* sheetsAction = connectMenu->addAction( tr( "Google Sheets..." ) );
+                auto* redashAction = connectMenu->addAction( tr( "Redash..." ) );
+                connect( sheetsAction, &QAction::triggered,
+                         mFillView->linkGoogleSheetsButton, &QAbstractButton::click );
+                connect( redashAction, &QAction::triggered,
                          mFillView->linkExternalSourceButton, &QAbstractButton::click );
-                mDataFillLiveGroup->addWidget( fillRedash );
+                connectDrop->setMenu( connectMenu );
+                mDataFillLiveGroup->addWidget( connectDrop );
 
                 mFillRefreshSourceRibbonBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillLiveGroup );
                 mFillRefreshSourceRibbonBtn->setText( tr( "Refresh" ) );
@@ -1322,6 +1351,12 @@ namespace glabels
                                  {
                                          mHomeRefreshSourceBtn->setEnabled( hasSource && !isRefreshing );
                                  }
+                                 if ( hasSource )
+                                 {
+                                         // Remember Fill so the Data tab re-opens on it.
+                                         mLastDataSubPage = ribbon::DataSubPage::Fill;
+                                 }
+                                 updatePrintLiveDataNotice();
                          } );
 
                 mDataFillIoGroup = tab->addGroup( tr( "Import and export" ), QStringLiteral( "download" ) );
@@ -1356,11 +1391,11 @@ namespace glabels
                 connect( mFillPrintRibbonBtn, &QAbstractButton::clicked, mFillView->printButton, &QAbstractButton::click );
                 mDataFillOutputGroup->addWidget( mFillPrintRibbonBtn );
 
-                auto* fillZpl = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillOutputGroup );
-                fillZpl->setText( tr( "Send to Zebra" ) );
-                fillZpl->setIconName( QStringLiteral( "send" ) );
-                connect( fillZpl, &QAbstractButton::clicked, mFillView->zplButton, &QAbstractButton::click );
-                mDataFillOutputGroup->addWidget( fillZpl );
+                mFillZplRibbonBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillOutputGroup );
+                mFillZplRibbonBtn->setText( tr( "Send to Zebra" ) );
+                mFillZplRibbonBtn->setIconName( QStringLiteral( "send" ) );
+                connect( mFillZplRibbonBtn, &QAbstractButton::clicked, mFillView->zplButton, &QAbstractButton::click );
+                mDataFillOutputGroup->addWidget( mFillZplRibbonBtn );
 
                 mFillSystemDialogRibbonBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillOutputGroup );
                 mFillSystemDialogRibbonBtn->setText( tr( "System dialog..." ) );
@@ -1371,6 +1406,7 @@ namespace glabels
                 connect( mFillView, &FillView::printAvailabilityChanged, this, [this]( bool canPrint )
                 {
                         if ( mFillPrintRibbonBtn )        mFillPrintRibbonBtn->setEnabled( canPrint );
+                        if ( mFillZplRibbonBtn )          mFillZplRibbonBtn->setEnabled( canPrint );
                         if ( mFillSystemDialogRibbonBtn ) mFillSystemDialogRibbonBtn->setEnabled( canPrint );
                 } );
 
@@ -2382,6 +2418,32 @@ namespace glabels
         QWidget* MainWindow::createPrintPage()
         {
                 mPrintView = new PrintView();
+
+                // Inline notice at the top of the Print page.  Shown when the label is filled from
+                // a live data source or staged fill rows while the legacy merge has no keys (in which
+                // case printing from this page would ignore those rows).  Hidden by default and
+                // toggled by updatePrintLiveDataNotice().
+                mPrintLiveDataNotice = new QFrame( mPrintView );
+                mPrintLiveDataNotice->setFrameShape( QFrame::StyledPanel );
+                mPrintLiveDataNotice->setProperty( "role", QStringLiteral( "card" ) );
+                auto* noticeLayout = new QHBoxLayout( mPrintLiveDataNotice );
+                noticeLayout->setContentsMargins( 12, 8, 12, 8 );
+                noticeLayout->setSpacing( 10 );
+
+                mPrintLiveDataNoticeLabel = new QLabel( mPrintLiveDataNotice );
+                mPrintLiveDataNoticeLabel->setWordWrap( true );
+                noticeLayout->addWidget( mPrintLiveDataNoticeLabel, 1 );
+
+                auto* openFillBtn = new QPushButton( tr( "Open Fill" ), mPrintLiveDataNotice );
+                connect( openFillBtn, &QPushButton::clicked, fileShowFillPageAction, &QAction::trigger );
+                noticeLayout->addWidget( openFillBtn, 0 );
+
+                if ( auto* l = qobject_cast<QBoxLayout*>( mPrintView->layout() ) )
+                {
+                        l->insertWidget( 0, mPrintLiveDataNotice );
+                }
+                mPrintLiveDataNotice->hide();
+
                 return mPrintView;
         }
 
@@ -2436,6 +2498,7 @@ namespace glabels
                         mLabelEditor->setFocus( Qt::OtherFocusReason );
                 }
                 updateDataTabGroups();
+                updatePrintLiveDataNotice();
                 updateContextualTabState( false );
                 manageActions();
         }
@@ -2677,6 +2740,30 @@ namespace glabels
         }
 
 
+        void MainWindow::updatePrintLiveDataNotice()
+        {
+                if ( !mPrintLiveDataNotice || !mPrintLiveDataNoticeLabel )
+                {
+                        return;
+                }
+
+                const bool hasLiveSource   = mModel && mModel->externalDataSource().isValid();
+                const bool hasFillRows     = mFillView && mFillView->fillRowCount() > 0;
+                const bool legacyMergeEmpty = !mModel || !mModel->merge() || mModel->merge()->keys().isEmpty();
+
+                const bool show = ( hasLiveSource || hasFillRows ) && legacyMergeEmpty;
+
+                if ( show )
+                {
+                        const int rows = mFillView ? mFillView->fillRowCount() : 0;
+                        mPrintLiveDataNoticeLabel->setText(
+                                tr( "This label is filled from live data (%1 rows). Use Data > Fill to choose rows and print." )
+                                        .arg( rows ) );
+                }
+                mPrintLiveDataNotice->setVisible( show );
+        }
+
+
         void MainWindow::updateStatusBarSummary()
         {
                 if ( !mRibbonStatusBar )
@@ -2875,6 +2962,10 @@ namespace glabels
                 {
                         mFillPrintRibbonBtn->setEnabled( mFillView->printButton->isEnabled() );
                         mFillSystemDialogRibbonBtn->setEnabled( mFillView->systemDialogButton->isEnabled() );
+                        if ( mFillZplRibbonBtn )
+                        {
+                                mFillZplRibbonBtn->setEnabled( mFillView->zplButton->isEnabled() );
+                        }
                 }
         }
 
@@ -3187,6 +3278,7 @@ namespace glabels
                          [this]() { mFillView->refreshExternalSource(); } );
 
                 connect( mContentPanel, &ribbon::ContentPanel::columnAddRequested, this, &MainWindow::addFieldAsNewText );
+                connect( mContentPanel, &ribbon::ContentPanel::importFileRequested, this, &MainWindow::importRowsFromFile );
                 connect( mContentPanel, &ribbon::ContentPanel::manageVariablesRequested, this,
                          [this]() { fileShowVariablesPageAction->trigger(); } );
                 connect( mContentPanel, &ribbon::ContentPanel::rowsAndPrintRequested, this,
@@ -3271,6 +3363,19 @@ namespace glabels
                 if ( mContentPanel )
                 {
                         mContentPanel->revealDataSection();   // more columns to place
+                }
+        }
+
+
+        ///
+        /// Rows from a file are chosen and filled on the Fill page: go there and start the import.
+        ///
+        void MainWindow::importRowsFromFile( bool excel )
+        {
+                fileShowFillPageAction->trigger();
+                if ( QAbstractButton* button = excel ? mFillView->importExcelButton : mFillView->importCsvButton )
+                {
+                        button->click();
                 }
         }
 

@@ -482,6 +482,24 @@ namespace glabels
         }
 
 
+        void FillView::checkAllRows()
+        {
+                mJobsModel.setAllDoPrint( true );
+        }
+
+
+        void FillView::uncheckAllRows()
+        {
+                mJobsModel.setAllDoPrint( false );
+        }
+
+
+        int FillView::fillRowCount() const
+        {
+                return mJobsModel.jobs().size();
+        }
+
+
         ///
         /// Read all rows from a CSV or .xlsx file (by extension).
         ///
@@ -784,6 +802,7 @@ namespace glabels
                 bool canPrint = mJobsModel.checkedQuantity() > 0;
                 printButton->setEnabled( canPrint );
                 systemDialogButton->setEnabled( canPrint );
+                zplButton->setEnabled( canPrint );
                 emit printAvailabilityChanged( canPrint );
 
                 mRenderer.setIPage( pageSpin->value() - 1 );

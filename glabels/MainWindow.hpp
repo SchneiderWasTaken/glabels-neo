@@ -34,6 +34,7 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QList>
@@ -161,6 +162,7 @@ namespace glabels
                 void viewFileToolBar( bool );
                 void viewContentPanel( bool );
                 void addFieldAsNewText( const QString& field );
+                void importRowsFromFile( bool excel );
                 void viewGrid( bool );
                 void viewMarkup( bool );
                 void viewZoomIn();
@@ -245,6 +247,7 @@ namespace glabels
                 void updateDataTabGroups();
                 void updateLabelTabInfo();
                 void updatePrintTabInfo();
+                void updatePrintLiveDataNotice();
                 void updateStatusBarSummary();
 
                 void manageActions();
@@ -299,7 +302,7 @@ namespace glabels
                 DeployView*          mDeployView{ nullptr };
 
                 ribbon::PageId       mCurrentPage{ ribbon::PageId::Welcome };
-                ribbon::DataSubPage  mLastDataSubPage{ ribbon::DataSubPage::Merge };
+                ribbon::DataSubPage  mLastDataSubPage{ ribbon::DataSubPage::Fill };
                 bool                 mCreatingObject{ false };
                 bool                 mSyncingRibbon{ false };
                 bool                 mRecentContextualDrop{ false };
@@ -326,12 +329,15 @@ namespace glabels
                 ribbon::RibbonButton*      mFillRefreshSourceRibbonBtn{ nullptr };
                 ribbon::RibbonButton*      mHomeRefreshSourceBtn{ nullptr };
                 ribbon::RibbonButton*      mFillPrintRibbonBtn{ nullptr };
+                ribbon::RibbonButton*      mFillZplRibbonBtn{ nullptr };
                 ribbon::RibbonButton*      mFillSystemDialogRibbonBtn{ nullptr };
 
                 ribbon::RibbonButton*      mPrintRibbonBtn{ nullptr };
                 ribbon::RibbonButton*      mPrintSystemDialogRibbonBtn{ nullptr };
                 QComboBox*                 mPrintTabDestCombo{ nullptr };
                 QLabel*                    mPrintTabStatusLabel{ nullptr };
+                QFrame*                    mPrintLiveDataNotice{ nullptr };
+                QLabel*                    mPrintLiveDataNoticeLabel{ nullptr };
 
                 QCheckBox*                 mViewGridCheck{ nullptr };
                 QCheckBox*                 mViewMarkupCheck{ nullptr };

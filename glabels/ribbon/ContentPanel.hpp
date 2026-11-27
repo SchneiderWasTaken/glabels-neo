@@ -110,6 +110,9 @@ namespace glabels::ribbon
                 /// Put a column on the label as a new text object (right-click menu).
                 void columnAddRequested( const QString& field );
 
+                /// Bring rows in from a CSV (false) or Excel (true) file.
+                void importFileRequested( bool excel );
+
                 /// Unlink the data source.
                 void disconnectSourceRequested();
 

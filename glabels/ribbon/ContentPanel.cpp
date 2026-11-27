@@ -925,7 +925,7 @@ namespace glabels::ribbon
                 el->setContentsMargins( 0, 0, 0, 0 );
                 el->setSpacing( 8 );
                 auto* emptyCaption = new QLabel(
-                        tr( "Fill labels from a Google Sheet or a Redash query. Its columns appear here: drag one onto the label to place it." ),
+                        tr( "Fill labels from a Google Sheet or a Redash query. Its columns appear here: drag one onto the label to place it. Have a file instead? Bring its rows in from CSV or Excel." ),
                         mDataEmptyBox );
                 emptyCaption->setWordWrap( true );
                 emptyCaption->setProperty( "role", QStringLiteral( "caption" ) );
@@ -938,6 +938,16 @@ namespace glabels::ribbon
                 connectRow->addWidget( redashBtn );
                 connectRow->addStretch( 1 );
                 el->addLayout( connectRow );
+                auto* fileRow = new QHBoxLayout();
+                fileRow->setSpacing( 8 );
+                auto* csvBtn = new QPushButton( tr( "CSV file..." ), mDataEmptyBox );
+                auto* xlsxBtn = new QPushButton( tr( "Excel file..." ), mDataEmptyBox );
+                fileRow->addWidget( csvBtn );
+                fileRow->addWidget( xlsxBtn );
+                fileRow->addStretch( 1 );
+                el->addLayout( fileRow );
+                connect( csvBtn, &QPushButton::clicked, this, [this]() { emit importFileRequested( false ); } );
+                connect( xlsxBtn, &QPushButton::clicked, this, [this]() { emit importFileRequested( true ); } );
                 connect( sheetsBtn, &QPushButton::clicked, this,
                          [this]() { emit connectSourceRequested( model::ExternalSourceKind::GoogleSheets ); } );
                 connect( redashBtn, &QPushButton::clicked, this,

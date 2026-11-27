@@ -77,6 +77,7 @@ target_include_directories (TestSnap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries (TestSnap glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
 add_test (NAME Snap COMMAND TestSnap)
 set_tests_properties (Snap PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # --- end ribbon-ui: core ---
 
 #=======================================
@@ -117,3 +118,13 @@ target_include_directories (TestDataInDesigner PRIVATE ${CMAKE_CURRENT_SOURCE_DI
 target_link_libraries (TestDataInDesigner glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
 add_test (NAME DataInDesigner COMMAND TestDataInDesigner)
 set_tests_properties (DataInDesigner PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+#=======================================
+# Test Fill workflow: Fill default sub-page, check all/uncheck all, Zebra availability
+#=======================================
+qt6_wrap_cpp (TestFillWorkflow_moc_sources TestFillWorkflow.hpp)
+add_executable (TestFillWorkflow TestFillWorkflow.cpp ${TestFillWorkflow_moc_sources})
+target_include_directories (TestFillWorkflow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries (TestFillWorkflow glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
+add_test (NAME FillWorkflow COMMAND TestFillWorkflow)
+set_tests_properties (FillWorkflow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

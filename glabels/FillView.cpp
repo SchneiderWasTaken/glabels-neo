@@ -234,8 +234,8 @@ namespace glabels
                 bannerLayout->addLayout( bannerTextCol, 1 );
 
                 mBannerRefreshBtn = new QPushButton( tr("Refresh"), mExternalBanner );
-                mBannerConfigureBtn = new QPushButton( tr("Configure..."), mExternalBanner );
-                mBannerUnlinkBtn = new QPushButton( tr("Unlink"), mExternalBanner );
+                mBannerConfigureBtn = new QPushButton( tr("Settings..."), mExternalBanner );
+                mBannerUnlinkBtn = new QPushButton( tr("Disconnect"), mExternalBanner );
                 bannerLayout->addWidget( mBannerRefreshBtn );
                 bannerLayout->addWidget( mBannerConfigureBtn );
                 bannerLayout->addWidget( mBannerUnlinkBtn );
@@ -761,11 +761,13 @@ namespace glabels
                 QString desc;
                 if ( nPages <= 1 )
                 {
-                        desc = tr("Will print %1 item(s) on 1 page.").arg(nItems);
+                        desc = ( nItems == 1 ? tr( "Will print %n item on 1 page.", nullptr, nItems )
+                                             : tr( "Will print %n items on 1 page.", nullptr, nItems ) );
                 }
                 else
                 {
-                        desc = tr("Will print %1 item(s) on %2 pages.").arg(nItems).arg(nPages);
+                        desc = ( nItems == 1 ? tr( "Will print %n item on %1 pages.", nullptr, nItems )
+                                             : tr( "Will print %n items on %1 pages.", nullptr, nItems ) ).arg( nPages );
                 }
                 if ( mRibbonHosted )
                 {
@@ -1789,16 +1791,19 @@ namespace glabels
                         {
                                 mExternalStatusLabel->setText(
                                         src.kind == model::ExternalSourceKind::GoogleSheets
-                                                ? tr( "Not signed in to Google on this computer — click Configure to sign in." )
-                                                : tr( "API key not set on this computer — click Configure to enter your key." ) );
+                                                ? tr( "Not signed in to Google on this computer — click Settings... to sign in." )
+                                                : tr( "API key not set on this computer — click Settings... to enter your key." ) );
                                 mExternalStatusLabel->setStyleSheet( QString() );
                         }
                         else if ( mLastExternalSyncAt.isValid() )
                         {
+                                const int nRows = mLastExternalRowCount;
+                                const QString rowsText = ( nRows == 1 ? tr( "%n row", nullptr, nRows )
+                                                                      : tr( "%n rows", nullptr, nRows ) );
                                 mExternalStatusLabel->setText(
-                                        tr( "Synced at %1 · %2 row(s)%3" )
+                                        tr( "Synced %1 · %2%3" )
                                                 .arg( mLastExternalSyncAt.toString( QStringLiteral( "HH:mm:ss" ) ) )
-                                                .arg( mLastExternalRowCount )
+                                                .arg( rowsText )
                                                 .arg( src.refreshBeforePrint
                                                               ? tr( " · Auto-refreshes before printing" )
                                                               : QString() ) );
@@ -1806,7 +1811,11 @@ namespace glabels
                         }
                         else
                         {
-                                mExternalStatusLabel->setText( tr( "Not yet synced — click Refresh to load rows." ) );
+                                // Rows can be present without a sync time (e.g. after reopening a document).
+                                const int nRows = mJobsModel.rowCount();
+                                mExternalStatusLabel->setText(
+                                        nRows == 0 ? tr( "Not loaded yet — click Refresh." )
+                                                   : tr( "Loaded · click Refresh for the latest rows." ) );
                                 mExternalStatusLabel->setStyleSheet( QString() );
                         }
                 }

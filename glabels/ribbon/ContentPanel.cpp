@@ -66,6 +66,19 @@ namespace glabels::ribbon
                         PAGE_LINE    = 5
                 };
 
+                /// "1 row" / "24 rows"
+                QString rowsText( int n )
+                {
+                        return n == 1 ? QObject::tr( "1 row" ) : QObject::tr( "%1 rows" ).arg( n );
+                }
+
+                /// "1 label field has no column yet" / "3 label fields have no column yet"
+                QString needsColumnText( int n )
+                {
+                        return n == 1 ? QObject::tr( "1 label field has no column yet" )
+                                      : QObject::tr( "%1 label fields have no column yet" ).arg( n );
+                }
+
                 enum TabIndex
                 {
                         TAB_OBJECT = 0,
@@ -863,7 +876,7 @@ namespace glabels::ribbon
                 const bool needs = nNeedingColumn > 0;
                 mTabBar->setTabText( TAB_DATA, needs ? tr( "Data · %1 to map" ).arg( nNeedingColumn ) : tr( "Data" ) );
                 mTabBar->setTabTextColor( TAB_DATA, needs ? theme::Theme::instance().palette().warn : QColor() );
-                mTabBar->setTabToolTip( TAB_DATA, needs ? tr( "%n label field(s) have no column yet", nullptr, nNeedingColumn )
+                mTabBar->setTabToolTip( TAB_DATA, needs ? needsColumnText( nNeedingColumn )
                                                         : tr( "Columns of the linked data source" ) );
         }
 
@@ -1120,7 +1133,7 @@ namespace glabels::ribbon
                                                  : QString() );
                 mDataStatusLabel->setVisible( !mSourceStatus.isEmpty() );
                 mDataRefreshBtn->setEnabled( !mSourceBusy );
-                mDataCaption->setText( nRows > 0 ? tr( "%n row(s)", nullptr, nRows ) : QString() );
+                mDataCaption->setText( nRows > 0 ? rowsText( nRows ) : QString() );
 
                 mRowNavBox->setVisible( nRows > 0 );
                 updateRowNav();
@@ -1351,7 +1364,7 @@ namespace glabels::ribbon
 
                 // The way forward: choose rows, set quantities, print
                 mRowsPrintBtn->setVisible( hasSource || nRows > 0 );
-                mRowsPrintBtn->setText( nRows > 0 ? tr( "Rows and print (%n row(s)) →", nullptr, nRows ) : tr( "Rows and print →" ) );
+                mRowsPrintBtn->setText( nRows > 0 ? tr( "Rows and print (%1) →" ).arg( rowsText( nRows ) ) : tr( "Rows and print →" ) );
         }
 
 

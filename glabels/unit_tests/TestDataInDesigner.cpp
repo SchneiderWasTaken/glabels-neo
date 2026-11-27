@@ -52,6 +52,8 @@
 #include <QMimeData>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QTabBar>
+#include <QToolButton>
 
 #include <memory>
 
@@ -663,4 +665,89 @@ void TestDataInDesigner::captureWorkflowShots()
                 if ( a->shortcut() == QKeySequence( Qt::CTRL | Qt::Key_5 ) ) { a->trigger(); break; }
         }
         save( "w06-fill-page" );
+}
+
+
+void TestDataInDesigner::panelTabsFollowSelectionAndMappingsCanBeChanged()
+{
+        MainWindow win;
+        win.resize( 1440, 900 );
+
+        auto* mdl = new Model();
+        mdl->setTmplate( makeTemplate() );
+        auto* text = new ModelTextObject();
+        text->setText( QStringLiteral( "${SKU} ${price}" ) );
+        text->setPosition( Distance::pt( 10 ), Distance::pt( 10 ) );
+        text->setSize( Distance::pt( 120 ), Distance::pt( 24 ) );
+        mdl->addObject( text );
+        mdl->setExternalDataSource( makeSheetSource() );
+        win.setModel( mdl );
+        win.show();
+        QCoreApplication::processEvents();
+
+        auto* panel = win.contentPanel();
+        auto* tabs = panel->findChild<QTabBar*>();
+        QVERIFY( tabs != nullptr );
+        QTRY_COMPARE_WITH_TIMEOUT( tabs->currentIndex(), 1, 3000 );   // a linked source opens its columns
+
+        QList<QMap<QString,QString>> rows;
+        rows.append( { { "SKU", "A-1" }, { "Unit price", "9.99" }, { "Qty", "2" } } );
+        mdl->setSourceData( { "SKU", "Unit price", "Qty" }, rows );
+        mdl->setFillRows( { { { "SKU", "A-1" }, { "price", "" } } } );
+        QTRY_VERIFY_WITH_TIMEOUT( tabs->tabText( 1 ).contains( QStringLiteral( "1 to map" ) ), 3000 );
+
+        // The tab follows the selection
+        mdl->selectObject( text );
+        QTRY_COMPARE_WITH_TIMEOUT( tabs->currentIndex(), 0, 3000 );
+        mdl->unselectAll();
+        QTRY_COMPARE_WITH_TIMEOUT( tabs->currentIndex(), 1, 3000 );
+
+        // A column activated with nothing selected becomes new text, below the existing object
+        QCOMPARE( mdl->objectList().size(), 1 );
+        emit panel->fieldActivated( QStringLiteral( "Unit price" ) );
+        QCOMPARE( mdl->objectList().size(), 2 );
+        auto* added = dynamic_cast<ModelTextObject*>( mdl->objectList().last() );
+        QVERIFY( added != nullptr );
+        QCOMPARE( added->text(), QStringLiteral( "${Unit price}" ) );
+        QVERIFY( added->y0() > text->y0() );
+        QCOMPARE( tabs->currentIndex(), 1 );   // still on the columns, ready for the next one
+
+        // Rows and print is one click away
+        QSignalSpy rowsSpy( panel, &ribbon::ContentPanel::rowsAndPrintRequested );
+        QPushButton* rowsBtn = nullptr;
+        for ( auto* b : panel->findChildren<QPushButton*>() )
+        {
+                if ( b->isVisibleTo( panel ) && b->text().startsWith( QStringLiteral( "Rows and print" ) ) ) { rowsBtn = b; }
+        }
+        QVERIFY( rowsBtn != nullptr );
+        rowsBtn->click();
+        QCOMPARE( rowsSpy.count(), 1 );
+
+        // Map ${price}, then change it and go back to matching by name
+        emit panel->columnChosen( QStringLiteral( "price" ), QStringLiteral( "Unit price" ) );
+        QTRY_COMPARE_WITH_TIMEOUT( mdl->externalDataSource().columnMap.value( "price" ), QStringLiteral( "Unit price" ), 3000 );
+
+        QToolButton* mappedToggle = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT( ( mappedToggle = [&]() -> QToolButton* {
+                for ( auto* b : panel->findChildren<QToolButton*>() )
+                {
+                        if ( b->isVisibleTo( panel ) && b->text().contains( QStringLiteral( "Fields you mapped" ) ) ) { return b; }
+                }
+                return nullptr; }() ) != nullptr, 3000 );
+        mappedToggle->click();
+
+        QComboBox* combo = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT( ( combo = [&]() -> QComboBox* {
+                for ( auto* c : panel->findChildren<QComboBox*>() )
+                {
+                        if ( c->isVisibleTo( panel ) && c->accessibleName() == QStringLiteral( "Column for price" ) ) { return c; }
+                }
+                return nullptr; }() ) != nullptr, 3000 );
+        QCOMPARE( combo->currentData().toString(), QStringLiteral( "Unit price" ) );
+
+        const int reset = combo->findData( ribbon::ContentPanel::resetColumnToken() );
+        QVERIFY( reset >= 0 );
+        combo->setCurrentIndex( reset );
+        QMetaObject::invokeMethod( combo, "activated", Q_ARG( int, reset ) );
+        QTRY_VERIFY_WITH_TIMEOUT( !mdl->externalDataSource().columnMap.contains( "price" ), 3000 );
 }

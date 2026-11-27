@@ -28,6 +28,10 @@
 #include "model/FieldBinding.hpp"
 
 #include <QApplication>
+#include <QClipboard>
+#include <QContextMenuEvent>
+#include <QMenu>
+#include <QPixmap>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDrag>
@@ -227,9 +231,35 @@ namespace glabels::ribbon
                                 setAccessibleName( QObject::tr( "Column %1, %2" ).arg( name, useText ) );
                         }
 
+                        /// Called by the right-click menu's "Add to label as new text".
+                        void setAddNewHandler( std::function<void( const QString& )> handler )
+                        {
+                                mOnAddNew = std::move( handler );
+                        }
+
                 protected:
                         void enterEvent( QEnterEvent* e ) override { mHovered = true; update(); QWidget::enterEvent( e ); }
                         void leaveEvent( QEvent* e ) override      { mHovered = false; update(); QWidget::leaveEvent( e ); }
+
+                        void contextMenuEvent( QContextMenuEvent* event ) override
+                        {
+                                if ( !mDraggable )
+                                {
+                                        return;
+                                }
+                                QMenu menu( this );
+                                if ( mOnAddNew )
+                                {
+                                        menu.addAction( QObject::tr( "Add to label as new text" ), [this]() { mOnAddNew( mName ); } );
+                                }
+                                if ( mOnActivate )
+                                {
+                                        menu.addAction( QObject::tr( "Insert into selected object" ), [this]() { mOnActivate( mName ); } );
+                                }
+                                menu.addAction( QObject::tr( "Copy ${%1}" ).arg( mName ),
+                                                [this]() { QApplication::clipboard()->setText( QStringLiteral( "${%1}" ).arg( mName ) ); } );
+                                menu.exec( event->globalPos() );
+                        }
 
                         void keyPressEvent( QKeyEvent* event ) override
                         {
@@ -261,6 +291,30 @@ namespace glabels::ribbon
                                         mime->setData( ContentPanel::columnMimeType(), mName.toUtf8() );
                                         mime->setText( QStringLiteral( "${%1}" ).arg( mName ) );
                                         drag->setMimeData( mime );
+
+                                        // A pill with the token follows the pointer
+                                        const auto& th  = theme::Theme::instance();
+                                        const QString token = QStringLiteral( "${%1}" ).arg( mName );
+                                        const QFont font = th.monoFont( 12 );
+                                        const QFontMetrics fm( font );
+                                        const QSize size( fm.horizontalAdvance( token ) + 20, fm.height() + 10 );
+                                        const qreal dpr = devicePixelRatioF();
+                                        QPixmap pill( size * dpr );
+                                        pill.setDevicePixelRatio( dpr );
+                                        pill.fill( Qt::transparent );
+                                        {
+                                                QPainter pp( &pill );
+                                                pp.setRenderHint( QPainter::Antialiasing, true );
+                                                pp.setPen( Qt::NoPen );
+                                                pp.setBrush( th.palette().accent );
+                                                pp.drawRoundedRect( QRectF( QPointF( 0, 0 ), QSizeF( size ) ), 8, 8 );
+                                                pp.setFont( font );
+                                                pp.setPen( Qt::white );
+                                                pp.drawText( QRect( QPoint( 0, 0 ), size ), Qt::AlignCenter, token );
+                                        }
+                                        drag->setPixmap( pill );
+                                        drag->setHotSpot( QPoint( size.width() / 2, size.height() / 2 ) );
+
                                         drag->exec( Qt::CopyAction );
                                         return;
                                 }
@@ -347,6 +401,7 @@ namespace glabels::ribbon
                         bool                                  mIsUsed{ false };
                         bool                                  mDraggable{ true };
                         std::function<void( const QString& )> mOnActivate;
+                        std::function<void( const QString& )> mOnAddNew;
                         QPoint                                mDragStart;
                         bool                                  mHovered{ false };
                 };
@@ -752,6 +807,12 @@ namespace glabels::ribbon
         }
 
 
+        QString ContentPanel::resetColumnToken()
+        {
+                return QStringLiteral( "__glabels_auto__" );
+        }
+
+
         void ContentPanel::setSourceStatus( const QString& title, const QString& status, bool isError, bool isBusy )
         {
                 mSourceTitle  = title;
@@ -870,12 +931,17 @@ namespace glabels::ribbon
                 auto* btnRow = new QHBoxLayout();
                 btnRow->setSpacing( 8 );
                 mDataRefreshBtn = new QPushButton( tr( "Refresh" ), mDataSourceBox );
-                mDataChangeBtn  = new QPushButton( tr( "Change..." ), mDataSourceBox );
+                mDataChangeBtn  = new QPushButton( tr( "Settings..." ), mDataSourceBox );
+                mDataChangeBtn->setToolTip( tr( "Change the sheet, query or sign-in" ) );
+                auto* disconnectBtn = new QPushButton( tr( "Disconnect" ), mDataSourceBox );
+                disconnectBtn->setToolTip( tr( "Unlink this data source from the label (the label keeps its fields)" ) );
                 btnRow->addWidget( mDataRefreshBtn );
                 btnRow->addWidget( mDataChangeBtn );
+                btnRow->addWidget( disconnectBtn );
                 btnRow->addStretch( 1 );
                 sl->addLayout( btnRow );
                 connect( mDataRefreshBtn, &QPushButton::clicked, this, &ContentPanel::refreshSourceRequested );
+                connect( disconnectBtn, &QPushButton::clicked, this, &ContentPanel::disconnectSourceRequested );
                 connect( mDataChangeBtn, &QPushButton::clicked, this, [this]()
                 {
                         const auto kind = mModel ? mModel->externalDataSource().kind
@@ -914,7 +980,25 @@ namespace glabels::ribbon
                 connect( mRowPrevBtn, &QToolButton::clicked, this, [this]() { stepPreviewRow( -1 ); } );
                 connect( mRowNextBtn, &QToolButton::clicked, this, [this]() { stepPreviewRow( +1 ); } );
 
+                // The last step of the workflow, always one click away
+                mRowsPrintBtn = new QPushButton( tr( "Rows and print →" ), body );
+                mRowsPrintBtn->setToolTip( tr( "Choose rows, set quantities and print (Data > Fill)" ) );
+                bl->addWidget( mRowsPrintBtn );
+                connect( mRowsPrintBtn, &QPushButton::clicked, this, &ContentPanel::rowsAndPrintRequested );
+
                 into->addWidget( body );
+
+                // Fields that still need a column come first: they block a correct print
+                mNeedsHeader = new QLabel( parent );
+                mNeedsHeader->setProperty( "role", QStringLiteral( "caption" ) );
+                mNeedsHeader->setContentsMargins( 16, 4, 16, 4 );
+                into->addWidget( mNeedsHeader );
+
+                mNeedsHost = new QWidget( parent );
+                auto* nl = new QVBoxLayout( mNeedsHost );
+                nl->setContentsMargins( 16, 0, 16, 8 );
+                nl->setSpacing( 6 );
+                into->addWidget( mNeedsHost );
 
                 // Columns
                 mColumnsHeader = new QLabel( tr( "Columns" ), parent );
@@ -928,17 +1012,26 @@ namespace glabels::ribbon
                 cl->setSpacing( 0 );
                 into->addWidget( mColumnsHost );
 
-                // Fields that still need a column
-                mNeedsHeader = new QLabel( parent );
-                mNeedsHeader->setProperty( "role", QStringLiteral( "caption" ) );
-                mNeedsHeader->setContentsMargins( 16, 10, 16, 4 );
-                into->addWidget( mNeedsHeader );
+                // Fields the person has already pointed at a column (or left blank): change or reset
+                mMappedToggle = new QToolButton( parent );
+                mMappedToggle->setToolButtonStyle( Qt::ToolButtonTextOnly );
+                mMappedToggle->setAutoRaise( true );
+                mMappedToggle->setCursor( Qt::PointingHandCursor );
+                mMappedToggle->setProperty( "role", QStringLiteral( "caption" ) );
+                mMappedToggle->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );
+                into->addWidget( mMappedToggle );
+                connect( mMappedToggle, &QToolButton::clicked, this, [this]()
+                {
+                        mMappedOpen = !mMappedOpen;
+                        mDataSignature.clear();
+                        rebuildDataSection();
+                } );
 
-                mNeedsHost = new QWidget( parent );
-                auto* nl = new QVBoxLayout( mNeedsHost );
-                nl->setContentsMargins( 16, 0, 16, 8 );
-                nl->setSpacing( 6 );
-                into->addWidget( mNeedsHost );
+                mMappedHost = new QWidget( parent );
+                auto* ml = new QVBoxLayout( mMappedHost );
+                ml->setContentsMargins( 16, 0, 16, 8 );
+                ml->setSpacing( 6 );
+                into->addWidget( mMappedHost );
         }
 
 
@@ -1049,6 +1142,7 @@ namespace glabels::ribbon
                 };
                 clearHost( mColumnsHost );
                 clearHost( mNeedsHost );
+                clearHost( mMappedHost );
 
                 // Columns: which label fields each one fills
                 QMap<QString,QStringList> fieldsByColumn;
@@ -1101,9 +1195,11 @@ namespace glabels::ribbon
                                 useText = tr( "Not on label" );
                         }
 
-                        cl->addWidget( new ColumnChipRow( col, firstRow.value( col ), useText, used, draggable,
-                                                          [this]( const QString& k ) { emit fieldActivated( k ); },
-                                                          mColumnsHost ) );
+                        auto* chipRow = new ColumnChipRow( col, firstRow.value( col ), useText, used, draggable,
+                                                           [this]( const QString& k ) { emit fieldActivated( k ); },
+                                                           mColumnsHost );
+                        chipRow->setAddNewHandler( [this]( const QString& k ) { emit columnAddRequested( k ); } );
+                        cl->addWidget( chipRow );
                 }
                 mColumnsHeader->setVisible( nShown > 0 );
                 mColumnsHeader->setText( tr( "Columns · drag onto the label" ) );
@@ -1188,11 +1284,80 @@ namespace glabels::ribbon
                                 nl->addWidget( row );
                         }
                 }
+
+                // Fields already pointed at a column (or left blank): change them or go back to automatic
+                QList<model::FieldBinding> mapped;
+                for ( const auto& b : bindings )
+                {
+                        if ( b.match.kind == model::ColumnMatch::Kind::Mapped || b.match.kind == model::ColumnMatch::Kind::Blank )
+                        {
+                                mapped.append( b );
+                        }
+                }
+                const bool showMapped = hasSource && !columns.isEmpty() && !mapped.isEmpty();
+                mMappedToggle->setVisible( showMapped );
+                mMappedHost->setVisible( showMapped && mMappedOpen );
+                if ( showMapped )
+                {
+                        mMappedToggle->setText( ( mMappedOpen ? QStringLiteral( "▾ " ) : QStringLiteral( "▸ " ) )
+                                                + tr( "Fields you mapped (%1)" ).arg( mapped.size() ) );
+                        mMappedToggle->setAccessibleName( tr( "Fields you mapped, %1" ).arg( mapped.size() ) );
+                        auto* ml = qobject_cast<QVBoxLayout*>( mMappedHost->layout() );
+                        for ( const auto& b : mapped )
+                        {
+                                auto* line = new QHBoxLayout();
+                                line->setSpacing( 8 );
+                                auto* row = new QWidget( mMappedHost );
+                                row->setLayout( line );
+                                line->setContentsMargins( 0, 0, 0, 0 );
+
+                                auto* chip = new QLabel( QStringLiteral( "${%1}" ).arg( b.field ), row );
+                                chip->setFont( theme::Theme::instance().monoFont( 12 ) );
+                                chip->setMaximumWidth( 110 );
+                                chip->setToolTip( QStringLiteral( "${%1}" ).arg( b.field ) );
+                                line->addWidget( chip );
+
+                                auto* combo = new QComboBox( row );
+                                combo->setAccessibleName( tr( "Column for %1" ).arg( b.field ) );
+                                for ( const QString& col : columns )
+                                {
+                                        if ( !col.trimmed().isEmpty() )
+                                        {
+                                                combo->addItem( col, col );
+                                        }
+                                }
+                                combo->insertSeparator( combo->count() );
+                                combo->addItem( tr( "Leave blank" ), blankColumnToken() );
+                                combo->addItem( tr( "Match by name again" ), resetColumnToken() );
+                                const int cur = combo->findData( b.match.kind == model::ColumnMatch::Kind::Blank ? blankColumnToken()
+                                                                                                                 : b.match.column );
+                                combo->setCurrentIndex( cur >= 0 ? cur : 0 );
+                                combo->setSizeAdjustPolicy( QComboBox::AdjustToMinimumContentsLengthWithIcon );
+                                combo->setMinimumContentsLength( 8 );
+                                line->addWidget( combo, 1 );
+
+                                const QString field = b.field;
+                                connect( combo, QOverload<int>::of( &QComboBox::activated ), this, [this, combo, field]( int )
+                                {
+                                        const QString col = combo->currentData().toString();
+                                        if ( !col.isEmpty() )
+                                        {
+                                                emit columnChosen( field, col );
+                                        }
+                                } );
+                                ml->addWidget( row );
+                        }
+                }
+
+                // The way forward: choose rows, set quantities, print
+                mRowsPrintBtn->setVisible( hasSource || nRows > 0 );
+                mRowsPrintBtn->setText( nRows > 0 ? tr( "Rows and print (%n row(s)) →", nullptr, nRows ) : tr( "Rows and print →" ) );
         }
 
 
         void ContentPanel::setSelectionKind( SelectionKind kind )
         {
+                const SelectionKind previous = mSelectionKind;
                 mSelectionKind = kind;
                 switch ( kind )
                 {
@@ -1227,7 +1392,9 @@ namespace glabels::ribbon
 
                 // Follow the selection: an object with content opens its editor; with nothing to edit,
                 // a linked source shows its columns instead
-                if ( mTabBar )
+                // Only when the kind of selection changes, so refreshes never pull the person off the tab
+                // they chose (e.g. while picking columns with a text object still selected)
+                if ( mTabBar && kind != previous )
                 {
                         const bool editable = ( kind == SelectionKind::Text || kind == SelectionKind::Barcode || kind == SelectionKind::Image );
                         mTabBar->setCurrentIndex( ( editable || !mHadSource ) ? TAB_OBJECT : TAB_DATA );

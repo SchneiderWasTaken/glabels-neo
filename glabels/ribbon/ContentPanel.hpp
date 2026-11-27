@@ -91,6 +91,9 @@ namespace glabels::ribbon
                 /// Passed to columnChosen() when the person picks "Leave blank".
                 static QString blankColumnToken();
 
+                /// Passed to columnChosen() when the person resets a field to automatic matching.
+                static QString resetColumnToken();
+
         signals:
                 /// Emitted when user double-clicks a field or variable chip row.
                 void fieldActivated( const QString& key );
@@ -103,6 +106,15 @@ namespace glabels::ribbon
 
                 /// The person chose the column that fills a label field (blankColumnToken() = leave blank).
                 void columnChosen( const QString& field, const QString& column );
+
+                /// Put a column on the label as a new text object (right-click menu).
+                void columnAddRequested( const QString& field );
+
+                /// Unlink the data source.
+                void disconnectSourceRequested();
+
+                /// Go to the Fill page: choose rows, set quantities, print.
+                void rowsAndPrintRequested();
 
                 /// "Show row data on the label" toggled.
                 void showRowDataToggled( bool on );
@@ -174,6 +186,10 @@ namespace glabels::ribbon
                 QWidget*        mColumnsHost{ nullptr };
                 QLabel*         mNeedsHeader{ nullptr };
                 QWidget*        mNeedsHost{ nullptr };
+                QToolButton*    mMappedToggle{ nullptr };
+                QWidget*        mMappedHost{ nullptr };
+                bool            mMappedOpen{ false };
+                QPushButton*    mRowsPrintBtn{ nullptr };
                 QTimer*         mDataTimer{ nullptr };
 
                 QString         mSourceTitle;

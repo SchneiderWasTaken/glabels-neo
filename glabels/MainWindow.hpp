@@ -160,6 +160,7 @@ namespace glabels
 
                 void viewFileToolBar( bool );
                 void viewContentPanel( bool );
+                void addFieldAsNewText( const QString& field );
                 void viewGrid( bool );
                 void viewMarkup( bool );
                 void viewZoomIn();

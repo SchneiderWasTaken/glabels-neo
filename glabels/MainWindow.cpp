@@ -66,6 +66,7 @@
 #include "model/ModelImageObject.hpp"
 #include "model/ModelLineObject.hpp"
 #include "model/ModelTextObject.hpp"
+#include "model/Size.hpp"
 #include "model/Settings.hpp"
 
 #include <QApplication>
@@ -2202,6 +2203,8 @@ namespace glabels
                                                  mObjectEditor->setImageField( key );
                                                  break;
                                          default:
+                                                 // Nothing to insert into: place it on the label as new text
+                                                 addFieldAsNewText( key );
                                                  break;
                                          }
                                  } );
@@ -3183,6 +3186,20 @@ namespace glabels
                 connect( mContentPanel, &ribbon::ContentPanel::refreshSourceRequested, this,
                          [this]() { mFillView->refreshExternalSource(); } );
 
+                connect( mContentPanel, &ribbon::ContentPanel::columnAddRequested, this, &MainWindow::addFieldAsNewText );
+                connect( mContentPanel, &ribbon::ContentPanel::rowsAndPrintRequested, this,
+                         [this]() { fileShowFillPageAction->trigger(); } );
+                connect( mContentPanel, &ribbon::ContentPanel::disconnectSourceRequested, this,
+                         [this]()
+                         {
+                                 if ( QMessageBox::question( this, tr( "Disconnect data source" ),
+                                                             tr( "Unlink this data source from the label? The label keeps its fields." ) )
+                                      == QMessageBox::Yes )
+                                 {
+                                         QMetaObject::invokeMethod( mFillView, "onUnlinkExternalSourceClicked" );
+                                 }
+                         } );
+
                 // A drop selects the object it landed on; keep the columns in view for the next drop
                 connect( mLabelEditor, &LabelEditor::fieldDropped, mContentPanel, &ribbon::ContentPanel::revealDataSection );
 
@@ -3194,7 +3211,14 @@ namespace glabels
                                          return;
                                  }
                                  model::ExternalDataSource src = mModel->externalDataSource();
-                                 src.columnMap.insert( field, column == ribbon::ContentPanel::blankColumnToken() ? QString() : column );
+                                 if ( column == ribbon::ContentPanel::resetColumnToken() )
+                                 {
+                                         src.columnMap.remove( field );   // back to matching by name
+                                 }
+                                 else
+                                 {
+                                         src.columnMap.insert( field, column == ribbon::ContentPanel::blankColumnToken() ? QString() : column );
+                                 }
                                  mUndoRedoModel->checkpoint( tr( "Choose column" ) );
                                  mModel->setExternalDataSource( src );
                          } );
@@ -3211,6 +3235,41 @@ namespace glabels
                         switchToPage( ribbon::PageId::Editor, true );
                         mContentPanel->revealDataSection();
                 } );
+        }
+
+
+        ///
+        /// Put a data column on the label as a new text object, below whatever is already there.
+        /// Used when a column is activated with nothing to insert it into.
+        ///
+        void MainWindow::addFieldAsNewText( const QString& field )
+        {
+                if ( !mModel || !mUndoRedoModel )
+                {
+                        return;
+                }
+
+                mUndoRedoModel->checkpoint( tr( "Add field" ) );
+
+                auto* text = new model::ModelTextObject();
+                text->setText( QStringLiteral( "${%1}" ).arg( field ) );
+                text->setSize( text->naturalSize() );
+
+                double bottom = 0;
+                for ( const auto* object : mModel->objectList() )
+                {
+                        bottom = qMax( bottom, ( object->y0() + object->h() ).pt() );
+                }
+                const double y = ( bottom > 0 ) ? bottom + 6 : 12;
+                text->setPosition( model::Distance::pt( 12 ), model::Distance::pt( y ) );
+
+                mModel->addObject( text );
+                mModel->unselectAll();
+                mModel->selectObject( text );
+                if ( mContentPanel )
+                {
+                        mContentPanel->revealDataSection();   // more columns to place
+                }
         }
 
 

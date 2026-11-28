@@ -30,10 +30,8 @@
 #include "FillView.hpp"
 #include "Help.hpp"
 #include "LabelEditor.hpp"
-#include "MergeView.hpp"
 #include "ObjectEditor.hpp"
 #include "PreferencesDialog.hpp"
-#include "PrintView.hpp"
 #include "PrinterMonitor.hpp"
 #include "PropertiesView.hpp"
 #include "StartupView.hpp"
@@ -66,12 +64,16 @@
 #include "model/ModelImageObject.hpp"
 #include "model/ModelLineObject.hpp"
 #include "model/ModelTextObject.hpp"
+#include "model/Size.hpp"
 #include "model/Settings.hpp"
 
 #include <QApplication>
+#include <QShortcut>
 #include <QComboBox>
 #include <QClipboard>
 #include <QDebug>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileInfo>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -121,19 +123,15 @@ namespace glabels
                 QWidget* welcomePage    = createWelcomePage();
                 QWidget* editorPage     = createEditorPage();
                 QWidget* propertiesPage = createPropertiesPage();
-                QWidget* mergePage      = createMergePage();
-                QWidget* variablesPage  = createVariablesPage();
-                QWidget* printPage      = createPrintPage();
                 QWidget* fillPage       = createFillPage();
                 QWidget* deployPage     = createDeployPage();
+                createVariablesDialog();
 
+                // Order matches ribbon::PageId.  The Fill view is the Print page.
                 mPages = new QStackedWidget( this );
                 mPages->addWidget( welcomePage );
                 mPages->addWidget( editorPage );
                 mPages->addWidget( propertiesPage );
-                mPages->addWidget( mergePage );
-                mPages->addWidget( variablesPage );
-                mPages->addWidget( printPage );
                 mPages->addWidget( fillPage );
                 mPages->addWidget( deployPage );
 
@@ -146,6 +144,8 @@ namespace glabels
                 bsActions.fileRecent           = fileRecentActionList;
                 bsActions.fileSave             = fileSaveAction;
                 bsActions.fileSaveAs           = fileSaveAsAction;
+                bsActions.fileExportRowsCsv    = fileExportRowsCsvAction;
+                bsActions.fileExportRowsExcel  = fileExportRowsExcelAction;
                 bsActions.fileTemplateDesigner = fileTemplateDesignerAction;
                 bsActions.editPreferences      = editPreferencesAction;
                 bsActions.fileClose            = fileCloseAction;
@@ -176,6 +176,7 @@ namespace glabels
                 mRibbonBar->setWelcomeMode( true );
                 mRibbonStatusBar->setEditorControlsVisible( false );
 
+                applyDeploySetting();
                 manageActions();
                 setTitle();
                 updateStatusBarSummary();
@@ -214,16 +215,19 @@ namespace glabels
                         disconnect( mUndoRedoModel.get(), nullptr, this, nullptr );
                 }
 
+                // The child widgets still point at the old model and disconnect from it in their own
+                // setModel(): keep it (and its undo history) alive until they have all let go
+                std::unique_ptr<model::Model>    oldModel    = std::move( mModel );
+                std::unique_ptr<UndoRedoModel>   oldUndoRedo = std::move( mUndoRedoModel );
+
                 mModel.reset( model );
                 mUndoRedoModel = std::make_unique<UndoRedoModel>( mModel.get() );
 
                 mPropertiesView->setModel( mModel.get(), mUndoRedoModel.get() );
                 mLabelEditor->setModel( mModel.get(), mUndoRedoModel.get() );
                 mObjectEditor->setModel( mModel.get(), mUndoRedoModel.get() );
-                mMergeView->setModel( mModel.get(), mUndoRedoModel.get() );
                 mVariablesView->setModel( mModel.get(), mUndoRedoModel.get() );
                 mFillView->setModel( mModel.get() );
-                mPrintView->setModel( mModel.get() );
                 mDeployView->setModel( mModel.get() );
 
                 if ( mEditorRulerFrame )
@@ -237,6 +241,9 @@ namespace glabels
 
                 mRibbonBar->setWelcomeMode( false );
                 mShellStack->setCurrentIndex( 0 );
+
+                // A legacy merge (from the old Merge page) stays on the model and is saved with it;
+                // the Print page brings its selected records in as rows when it is first shown.
                 switchToPage( ribbon::PageId::Editor, true );
 
                 manageActions();
@@ -256,6 +263,7 @@ namespace glabels
                 connect( mModel.get(), SIGNAL(sizeChanged()), this, SLOT(onLabelChanged()) );
                 connect( mModel.get(), &model::Model::mergeSourceChanged, this, [this]() { syncFieldDropButtons(); } );
                 connect( mModel.get(), &model::Model::variablesChanged, this, [this]() { syncFieldDropButtons(); } );
+                connect( mModel.get(), &model::Model::sourceDataChanged, this, [this]() { syncFieldDropButtons(); } );
                 connect( mUndoRedoModel.get(), SIGNAL(changed()), this, SLOT(onUndoRedoChanged()) );
         }
 
@@ -272,6 +280,18 @@ namespace glabels
         ribbon::RibbonBar* MainWindow::ribbonBar() const
         {
                 return mRibbonBar;
+        }
+
+
+        FillView* MainWindow::fillView() const
+        {
+                return mFillView;
+        }
+
+
+        QDialog* MainWindow::variablesDialog() const
+        {
+                return mVariablesDialog;
         }
 
 
@@ -456,30 +476,24 @@ namespace glabels
                 connect( fileShowPropertiesPageAction, SIGNAL(triggered()), this, SLOT(fileShowPropertiesPage()) );
                 registerAction( fileShowPropertiesPageAction );
 
-                fileShowMergePageAction = new QAction( tr("&Merge"), this );
-                fileShowMergePageAction->setShortcut( QKeySequence( Qt::CTRL | Qt::Key_3 ) );
-                fileShowMergePageAction->setStatusTip( tr("Select project Merge mode") );
-                fileShowMergePageAction->setCheckable( true );
-                connect( fileShowMergePageAction, SIGNAL(triggered()), this, SLOT(fileShowMergePage()) );
-                registerAction( fileShowMergePageAction );
+                // Variables are edited in a dialog over the label (Label tab, Content panel)
+                labelVariablesAction = new QAction( tr("&Variables..."), this );
+                labelVariablesAction->setShortcut( QKeySequence( Qt::CTRL | Qt::Key_4 ) );
+                labelVariablesAction->setStatusTip( tr("Add, edit or delete the variables of this label") );
+                connect( labelVariablesAction, SIGNAL(triggered()), this, SLOT(showVariablesDialog()) );
+                registerAction( labelVariablesAction );
 
-                fileShowVariablesPageAction = new QAction( tr("&Variables"), this );
-                fileShowVariablesPageAction->setShortcut( QKeySequence( Qt::CTRL | Qt::Key_4 ) );
-                fileShowVariablesPageAction->setStatusTip( tr("Select project Variables mode") );
-                fileShowVariablesPageAction->setCheckable( true );
-                connect( fileShowVariablesPageAction, SIGNAL(triggered()), this, SLOT(fileShowVariablesPage()) );
-                registerAction( fileShowVariablesPageAction );
-
-                fileShowFillPageAction = new QAction( tr("&Fill"), this );
+                // The Print tab: pick rows, set quantities and print.  Ctrl+5 is kept as an alias
+                // of Ctrl+P for the former Data > Fill page.
+                fileShowFillPageAction = new QAction( tr("&Rows and print"), this );
                 fileShowFillPageAction->setShortcut( QKeySequence( Qt::CTRL | Qt::Key_5 ) );
-                fileShowFillPageAction->setStatusTip( tr("Select project Fill mode") );
-                fileShowFillPageAction->setCheckable( true );
+                fileShowFillPageAction->setStatusTip( tr("Choose rows, set quantities and print (Print tab)") );
                 connect( fileShowFillPageAction, SIGNAL(triggered()), this, SLOT(fileShowFillPage()) );
                 registerAction( fileShowFillPageAction );
 
                 fileShowPrintPageAction = new QAction( tr("&Print"), this );
                 fileShowPrintPageAction->setShortcut( QKeySequence::Print );
-                fileShowPrintPageAction->setStatusTip( tr("Select project Print mode") );
+                fileShowPrintPageAction->setStatusTip( tr("Choose rows, set quantities and print") );
                 connect( fileShowPrintPageAction, SIGNAL(triggered()), this, SLOT(fileShowPrintPage()) );
                 registerAction( fileShowPrintPageAction );
 
@@ -487,6 +501,21 @@ namespace glabels
                 fileShowDeployPageAction->setStatusTip( tr("Build a kiosk deployment") );
                 connect( fileShowDeployPageAction, SIGNAL(triggered()), this, SLOT(fileShowDeployPage()) );
                 registerAction( fileShowDeployPageAction );
+
+                // File > Export rows: the Print page's rows (the same code its export buttons ran)
+                fileExportRowsCsvAction = new QAction( tr("Export rows as &CSV..."), this );
+                fileExportRowsCsvAction->setObjectName( QStringLiteral( "fileExportRowsCsvAction" ) );
+                fileExportRowsCsvAction->setStatusTip( tr("Save the rows on the Print tab as a CSV file") );
+                connect( fileExportRowsCsvAction, SIGNAL(triggered()), this, SLOT(fileExportRowsCsv()) );
+                registerAction( fileExportRowsCsvAction );
+
+#ifndef GLABELS_FILL_NO_XLSX
+                fileExportRowsExcelAction = new QAction( tr("Export rows as &Excel..."), this );
+                fileExportRowsExcelAction->setObjectName( QStringLiteral( "fileExportRowsExcelAction" ) );
+                fileExportRowsExcelAction->setStatusTip( tr("Save the rows on the Print tab as an Excel (.xlsx) file") );
+                connect( fileExportRowsExcelAction, SIGNAL(triggered()), this, SLOT(fileExportRowsExcel()) );
+                registerAction( fileExportRowsExcelAction );
+#endif
 
                 fileTemplateDesignerAction = new QAction( tr("Product Template &Designer..."), this );
                 fileTemplateDesignerAction->setStatusTip( tr("Create custom templates") );
@@ -925,9 +954,10 @@ namespace glabels
                 // Normal tabs
                 mRibbonBar->addTab( ribbon::TabId::Home,   tr( "Home" ),   false );
                 mRibbonBar->addTab( ribbon::TabId::Label,  tr( "Label" ),  false );
-                mRibbonBar->addTab( ribbon::TabId::Data,   tr( "Data" ),   false );
                 mRibbonBar->addTab( ribbon::TabId::Print,  tr( "Print" ),  false );
+                // Deploy is experimental: hidden unless Preferences > Advanced enables it
                 mRibbonBar->addTab( ribbon::TabId::Deploy, tr( "Deploy" ), false );
+                mRibbonBar->setTabHidden( ribbon::TabId::Deploy, !model::Settings::enableDeploy() );
                 mRibbonBar->addTab( ribbon::TabId::View,   tr( "View" ),   false );
                 mRibbonBar->addTab( ribbon::TabId::Help,   tr( "Help" ),   false );
 
@@ -946,9 +976,14 @@ namespace glabels
 
                 populateHomeTab();
                 populateLabelTab();
-                populateDataTab();
                 populatePrintTab();
                 populateDeployTab();
+
+                // F6 / Shift+F6 move between the panes: ribbon, label, Content panel
+                auto* nextPane = new QShortcut( QKeySequence( Qt::Key_F6 ), this );
+                auto* prevPane = new QShortcut( QKeySequence( Qt::SHIFT | Qt::Key_F6 ), this );
+                connect( nextPane, &QShortcut::activated, this, [this]() { cyclePane( true ); } );
+                connect( prevPane, &QShortcut::activated, this, [this]() { cyclePane( false ); } );
                 populateViewTab();
                 populateHelpTab();
                 populateContextualTabs();
@@ -983,13 +1018,7 @@ namespace glabels
 
                 // 2. Edit (collapse priority 2)
                 auto* editGrp = home->addGroup( tr( "Edit" ), QStringLiteral( "undo-2" ), 2 );
-                auto* undoCol = new QVBoxLayout();
-                undoCol->setContentsMargins( 0, 12, 0, 0 );
-                undoCol->setSpacing( 2 );
-                undoCol->addWidget( new Btn( editUndoAction, QStringLiteral( "undo-2" ), Btn::Size::Small, Btn::Variant::Standard, editGrp ) );
-                undoCol->addWidget( new Btn( editRedoAction, QStringLiteral( "redo-2" ), Btn::Size::Small, Btn::Variant::Standard, editGrp ) );
-                editGrp->addLayout( undoCol );
-
+                // Undo and Redo live in the Quick Access bar (every tab shows it): no second copy here
                 auto* selCol = new QVBoxLayout();
                 selCol->setContentsMargins( 4, 12, 0, 0 );
                 selCol->setSpacing( 2 );
@@ -1010,19 +1039,21 @@ namespace glabels
                 // 3b. Data: connect a Google Sheet or Redash query without leaving the designer.
                 //     The columns then appear in the Content panel, ready to drag onto the label.
                 auto* dataGrp = home->addGroup( tr( "Data" ), QStringLiteral( "database" ), 2 );
-                auto* homeSheets = new Btn( Btn::Size::Large, Btn::Variant::Standard, dataGrp );
-                homeSheets->setText( tr( "Google Sheets..." ) );
-                homeSheets->setIconName( QStringLiteral( "file-spreadsheet" ) );
-                connect( homeSheets, &QAbstractButton::clicked, this,
+                auto* homeConnect = new ribbon::RibbonDropButton(
+                        tr( "Connect" ), QStringLiteral( "database" ), Btn::Size::Large, dataGrp );
+                homeConnect->setToolTip( tr( "Connect a Google Sheet or a Redash query, or bring in rows from a CSV or Excel file" ) );
+                auto* homeConnectMenu = new QMenu( homeConnect );
+                connect( homeConnectMenu->addAction( tr( "Google Sheets..." ) ), &QAction::triggered, this,
                          [this]() { mFillView->openExternalSourceDialog( model::ExternalSourceKind::GoogleSheets ); } );
-                dataGrp->addWidget( homeSheets );
-
-                auto* homeRedash = new Btn( Btn::Size::Large, Btn::Variant::Standard, dataGrp );
-                homeRedash->setText( tr( "Redash..." ) );
-                homeRedash->setIconName( QStringLiteral( "database" ) );
-                connect( homeRedash, &QAbstractButton::clicked, this,
+                connect( homeConnectMenu->addAction( tr( "Redash..." ) ), &QAction::triggered, this,
                          [this]() { mFillView->openExternalSourceDialog( model::ExternalSourceKind::Redash ); } );
-                dataGrp->addWidget( homeRedash );
+                homeConnectMenu->addSeparator();
+                connect( homeConnectMenu->addAction( tr( "CSV file..." ) ), &QAction::triggered, this,
+                         [this]() { importRowsFromFile( false ); } );
+                connect( homeConnectMenu->addAction( tr( "Excel file..." ) ), &QAction::triggered, this,
+                         [this]() { importRowsFromFile( true ); } );
+                homeConnect->setMenu( homeConnectMenu );
+                dataGrp->addWidget( homeConnect );
 
                 mHomeRefreshSourceBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, dataGrp );
                 mHomeRefreshSourceBtn->setText( tr( "Refresh" ) );
@@ -1031,6 +1062,9 @@ namespace glabels
                 connect( mHomeRefreshSourceBtn, &QAbstractButton::clicked, this,
                          [this]() { mFillView->refreshExternalSource(); } );
                 dataGrp->addWidget( mHomeRefreshSourceBtn );
+
+                // The last step of the workflow: pick rows, set quantities, print (Print tab)
+                dataGrp->addWidget( new Btn( fileShowFillPageAction, QStringLiteral( "table-2" ), Btn::Size::Large, Btn::Variant::Standard, dataGrp ) );
 
                 // 4. Arrange (collapse priority 3)
                 auto* arrangeGrp = home->addGroup( tr( "Arrange" ), QStringLiteral( "bring-to-front" ), 3 );
@@ -1097,21 +1131,16 @@ namespace glabels
                          mPropertiesView->changeProductButton, &QAbstractButton::click );
                 prodGrp->addWidget( changeBtn );
 
-                // Current
-                auto* curGrp = tab->addGroup( tr( "Current" ), QStringLiteral( "info" ) );
-                auto* curCol = new QVBoxLayout();
-                curCol->setContentsMargins( 2, 4, 2, 0 );
-                curCol->setSpacing( 4 );
-                auto* cap = new QLabel( tr( "Selected product" ), curGrp );
-                cap->setProperty( "role", QStringLiteral( "ribbonCaption" ) );
-                mLabelTabName = new QLabel( curGrp );
-                mLabelTabName->setProperty( "role", QStringLiteral( "cardTitle" ) );
-                mLabelTabDetails = new QLabel( curGrp );
-                mLabelTabDetails->setProperty( "role", QStringLiteral( "ribbonCaption" ) );
-                curCol->addWidget( cap );
-                curCol->addWidget( mLabelTabName );
-                curCol->addWidget( mLabelTabDetails );
-                curGrp->addLayout( curCol );
+                // The page below shows the product's details (vendor, part, size, layout) in full, and the
+                // ribbon has Change product and Orientation: nothing is shown twice.  The page's own copies of
+                // those two controls are hidden (the ribbon's mirror them), and the summary labels stay as
+                // hidden values that updateLabelTabInfo() keeps current.
+                mLabelTabName = new QLabel( this );
+                mLabelTabName->hide();
+                mLabelTabDetails = new QLabel( this );
+                mLabelTabDetails->hide();
+                mPropertiesView->changeProductButton->hide();
+                mPropertiesView->orientationGroupBox->hide();
 
                 // Parameters (visible only for continuous/adjustable templates)
                 mLabelTabParamsGroup = tab->addGroup( tr( "Parameters" ), QStringLiteral( "ruler" ) );
@@ -1175,132 +1204,78 @@ namespace glabels
                                          mLabelTabOrientationCombo->setCurrentIndex( idx );
                                  }
                          } );
+
+                // Data: the label's variables (${name} fields), edited in a dialog
+                auto* dataGrp = tab->addGroup( tr( "Data" ), QStringLiteral( "braces" ) );
+                dataGrp->addWidget( new Btn( labelVariablesAction, QStringLiteral( "braces" ), Btn::Size::Large, Btn::Variant::Standard, dataGrp ) );
         }
 
 
-        void MainWindow::populateDataTab()
+        ///
+        /// Print tab: the rows-and-print page (formerly Data > Fill).  Every option of the old
+        /// Print page (copies, collation, groups, outlines, crop marks, reverse) is on the page.
+        ///
+        void MainWindow::populatePrintTab()
         {
                 using Btn = ribbon::RibbonButton;
-                ribbon::RibbonTab* tab = mRibbonBar->tab( ribbon::TabId::Data );
+                ribbon::RibbonTab* tab = mRibbonBar->tab( ribbon::TabId::Print );
 
-                // Data page switcher (three large exclusive toggles)
-                auto* switcherGrp = tab->addGroup( tr( "Data page" ), QStringLiteral( "database" ) );
-                mDataMergeBtn = new Btn( fileShowMergePageAction, QStringLiteral( "database" ), Btn::Size::Large, Btn::Variant::Standard, switcherGrp );
-                mDataMergeBtn->setCheckable( true );
-                mDataVariablesBtn = new Btn( fileShowVariablesPageAction, QStringLiteral( "braces" ), Btn::Size::Large, Btn::Variant::Standard, switcherGrp );
-                mDataVariablesBtn->setCheckable( true );
-                mDataFillBtn = new Btn( fileShowFillPageAction, QStringLiteral( "table-2" ), Btn::Size::Large, Btn::Variant::Standard, switcherGrp );
-                mDataFillBtn->setCheckable( true );
-                switcherGrp->addWidget( mDataMergeBtn );
-                switcherGrp->addWidget( mDataVariablesBtn );
-                switcherGrp->addWidget( mDataFillBtn );
-
-                // --- Merge sub-page groups ---
-                mDataMergeSourceGroup = tab->addGroup( tr( "Source" ), QStringLiteral( "folder-open" ) );
-                auto* mergeBrowseBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataMergeSourceGroup );
-                mergeBrowseBtn->setText( tr( "Browse..." ) );
-                mergeBrowseBtn->setIconName( QStringLiteral( "folder-open" ) );
-                connect( mergeBrowseBtn, &QAbstractButton::clicked,
-                         mMergeView->locationBrowseButton, &QAbstractButton::click );
-                mDataMergeSourceGroup->addWidget( mergeBrowseBtn );
-
-                auto* mergeReloadBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataMergeSourceGroup );
-                mergeReloadBtn->setText( tr( "Reload" ) );
-                mergeReloadBtn->setIconName( QStringLiteral( "refresh-cw" ) );
-                connect( mergeReloadBtn, &QAbstractButton::clicked,
-                         mMergeView->pushButton, &QAbstractButton::click );
-                mDataMergeSourceGroup->addWidget( mergeReloadBtn );
-
-                mDataMergeRecordsGroup = tab->addGroup( tr( "Records" ), QStringLiteral( "square-dashed-mouse-pointer" ) );
-                auto* recCol = new QVBoxLayout();
-                recCol->setContentsMargins( 0, 8, 0, 0 );
-                recCol->setSpacing( 2 );
-                auto* mergeSelAll = new Btn( Btn::Size::Small, Btn::Variant::Standard, mDataMergeRecordsGroup );
-                mergeSelAll->setText( tr( "Select all" ) );
-                mergeSelAll->setIconName( QStringLiteral( "square-dashed-mouse-pointer" ) );
-                connect( mergeSelAll, &QAbstractButton::clicked,
-                         mMergeView->selectAllButton, &QAbstractButton::click );
-                recCol->addWidget( mergeSelAll );
-
-                auto* mergeUnselAll = new Btn( Btn::Size::Small, Btn::Variant::Standard, mDataMergeRecordsGroup );
-                mergeUnselAll->setText( tr( "Unselect all" ) );
-                mergeUnselAll->setIconName( QStringLiteral( "square-dashed" ) );
-                connect( mergeUnselAll, &QAbstractButton::clicked,
-                         mMergeView->unselectAllButton, &QAbstractButton::click );
-                recCol->addWidget( mergeUnselAll );
-                mDataMergeRecordsGroup->addLayout( recCol );
-
-                // --- Variables sub-page groups ---
-                mDataVarsGroup = tab->addGroup( tr( "Variables" ), QStringLiteral( "braces" ) );
-                auto* varAdd = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataVarsGroup );
-                varAdd->setText( tr( "Add variable" ) );
-                varAdd->setIconName( QStringLiteral( "plus" ) );
-                connect( varAdd, &QAbstractButton::clicked, mVariablesView->addButton, &QAbstractButton::click );
-                mDataVarsGroup->addWidget( varAdd );
-
-                mVarsEditRibbonBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataVarsGroup );
-                mVarsEditRibbonBtn->setText( tr( "Edit" ) );
-                mVarsEditRibbonBtn->setIconName( QStringLiteral( "pencil" ) );
-                mVarsEditRibbonBtn->setEnabled( false );
-                connect( mVarsEditRibbonBtn, &QAbstractButton::clicked, mVariablesView->editButton, &QAbstractButton::click );
-                mDataVarsGroup->addWidget( mVarsEditRibbonBtn );
-
-                mVarsDeleteRibbonBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataVarsGroup );
-                mVarsDeleteRibbonBtn->setText( tr( "Delete" ) );
-                mVarsDeleteRibbonBtn->setIconName( QStringLiteral( "trash-2" ) );
-                mVarsDeleteRibbonBtn->setEnabled( false );
-                connect( mVarsDeleteRibbonBtn, &QAbstractButton::clicked, mVariablesView->deleteButton, &QAbstractButton::click );
-                mDataVarsGroup->addWidget( mVarsDeleteRibbonBtn );
-
-                connect( mVariablesView->table, &QTableWidget::itemSelectionChanged, this, [this]()
-                {
-                        const bool hasSel = !mVariablesView->table->selectedItems().isEmpty();
-                        mVarsEditRibbonBtn->setEnabled( hasSel );
-                        mVarsDeleteRibbonBtn->setEnabled( hasSel );
-                } );
-
-                // --- Fill sub-page groups ---
-                mDataFillRowsGroup = tab->addGroup( tr( "Rows" ), QStringLiteral( "plus" ) );
-                auto* fillAdd = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillRowsGroup );
+                // Rows
+                auto* rowsGroup = tab->addGroup( tr( "Rows" ), QStringLiteral( "plus" ) );
+                auto* fillAdd = new Btn( Btn::Size::Large, Btn::Variant::Standard, rowsGroup );
                 fillAdd->setText( tr( "Add row" ) );
                 fillAdd->setIconName( QStringLiteral( "plus" ) );
                 connect( fillAdd, &QAbstractButton::clicked, mFillView->addRowButton, &QAbstractButton::click );
-                mDataFillRowsGroup->addWidget( fillAdd );
+                rowsGroup->addWidget( fillAdd );
 
-                auto* fillRem = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillRowsGroup );
+                auto* fillRem = new Btn( Btn::Size::Large, Btn::Variant::Standard, rowsGroup );
                 fillRem->setText( tr( "Remove" ) );
                 fillRem->setIconName( QStringLiteral( "minus" ) );
                 connect( fillRem, &QAbstractButton::clicked, mFillView->removeRowButton, &QAbstractButton::click );
-                mDataFillRowsGroup->addWidget( fillRem );
+                rowsGroup->addWidget( fillRem );
 
-                auto* fillClear = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillRowsGroup );
+                auto* fillClear = new Btn( Btn::Size::Large, Btn::Variant::Standard, rowsGroup );
                 fillClear->setText( tr( "Clear" ) );
                 fillClear->setIconName( QStringLiteral( "x" ) );
                 connect( fillClear, &QAbstractButton::clicked, mFillView->clearButton, &QAbstractButton::click );
-                mDataFillRowsGroup->addWidget( fillClear );
+                rowsGroup->addWidget( fillClear );
 
-                mDataFillLiveGroup = tab->addGroup( tr( "Live data" ), QStringLiteral( "database" ) );
-                auto* fillSheets = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillLiveGroup );
-                fillSheets->setText( tr( "Google Sheets..." ) );
-                fillSheets->setIconName( QStringLiteral( "file-spreadsheet" ) );
-                connect( fillSheets, &QAbstractButton::clicked,
+                auto* fillCheckCol = new QVBoxLayout();
+                fillCheckCol->setContentsMargins( 0, 8, 0, 0 );
+                fillCheckCol->setSpacing( 2 );
+                auto* fillCheckAll = new Btn( Btn::Size::Small, Btn::Variant::Standard, rowsGroup );
+                fillCheckAll->setText( tr( "Check all" ) );
+                fillCheckAll->setIconName( QStringLiteral( "circle-check" ) );
+                connect( fillCheckAll, &QAbstractButton::clicked, mFillView, &FillView::checkAllRows );
+                fillCheckCol->addWidget( fillCheckAll );
+
+                auto* fillUncheckAll = new Btn( Btn::Size::Small, Btn::Variant::Standard, rowsGroup );
+                fillUncheckAll->setText( tr( "Uncheck all" ) );
+                fillUncheckAll->setIconName( QStringLiteral( "circle" ) );
+                connect( fillUncheckAll, &QAbstractButton::clicked, mFillView, &FillView::uncheckAllRows );
+                fillCheckCol->addWidget( fillUncheckAll );
+                rowsGroup->addLayout( fillCheckCol );
+
+                auto* liveGroup = tab->addGroup( tr( "Live data" ), QStringLiteral( "database" ) );
+                auto* connectDrop = new ribbon::RibbonDropButton(
+                        tr( "Connect" ), QStringLiteral( "database" ), Btn::Size::Large, liveGroup );
+                auto* connectMenu = new QMenu( connectDrop );
+                auto* sheetsAction = connectMenu->addAction( tr( "Google Sheets..." ) );
+                auto* redashAction = connectMenu->addAction( tr( "Redash..." ) );
+                connect( sheetsAction, &QAction::triggered,
                          mFillView->linkGoogleSheetsButton, &QAbstractButton::click );
-                mDataFillLiveGroup->addWidget( fillSheets );
-
-                auto* fillRedash = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillLiveGroup );
-                fillRedash->setText( tr( "Redash..." ) );
-                fillRedash->setIconName( QStringLiteral( "database" ) );
-                connect( fillRedash, &QAbstractButton::clicked,
+                connect( redashAction, &QAction::triggered,
                          mFillView->linkExternalSourceButton, &QAbstractButton::click );
-                mDataFillLiveGroup->addWidget( fillRedash );
+                connectDrop->setMenu( connectMenu );
+                liveGroup->addWidget( connectDrop );
 
-                mFillRefreshSourceRibbonBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillLiveGroup );
+                mFillRefreshSourceRibbonBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, liveGroup );
                 mFillRefreshSourceRibbonBtn->setText( tr( "Refresh" ) );
                 mFillRefreshSourceRibbonBtn->setIconName( QStringLiteral( "refresh-cw" ) );
                 mFillRefreshSourceRibbonBtn->setEnabled( false );
                 connect( mFillRefreshSourceRibbonBtn, &QAbstractButton::clicked,
                          mFillView->refreshExternalSourceButton, &QAbstractButton::click );
-                mDataFillLiveGroup->addWidget( mFillRefreshSourceRibbonBtn );
+                liveGroup->addWidget( mFillRefreshSourceRibbonBtn );
 
                 connect( mFillView, &FillView::externalSourceStateChanged, this,
                          [this]( bool hasSource, bool isRefreshing )
@@ -1315,86 +1290,33 @@ namespace glabels
                                  }
                          } );
 
-                mDataFillIoGroup = tab->addGroup( tr( "Import and export" ), QStringLiteral( "download" ) );
-                auto* impCsv = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillIoGroup );
-                impCsv->setText( tr( "Import CSV" ) );
-                impCsv->setIconName( QStringLiteral( "download" ) );
-                connect( impCsv, &QAbstractButton::clicked, mFillView->importCsvButton, &QAbstractButton::click );
-                mDataFillIoGroup->addWidget( impCsv );
+                // Import is on Home > Connect; export is on File (Export rows as CSV / Excel).
 
-                auto* impXlsx = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillIoGroup );
-                impXlsx->setText( tr( "Import Excel" ) );
-                impXlsx->setIconName( QStringLiteral( "download" ) );
-                connect( impXlsx, &QAbstractButton::clicked, mFillView->importExcelButton, &QAbstractButton::click );
-                mDataFillIoGroup->addWidget( impXlsx );
-
-                auto* expCsv = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillIoGroup );
-                expCsv->setText( tr( "Export CSV" ) );
-                expCsv->setIconName( QStringLiteral( "upload" ) );
-                connect( expCsv, &QAbstractButton::clicked, mFillView->exportCsvButton, &QAbstractButton::click );
-                mDataFillIoGroup->addWidget( expCsv );
-
-                auto* expXlsx = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillIoGroup );
-                expXlsx->setText( tr( "Export Excel" ) );
-                expXlsx->setIconName( QStringLiteral( "upload" ) );
-                connect( expXlsx, &QAbstractButton::clicked, mFillView->exportExcelButton, &QAbstractButton::click );
-                mDataFillIoGroup->addWidget( expXlsx );
-
-                mDataFillOutputGroup = tab->addGroup( tr( "Output" ), QStringLiteral( "printer" ) );
-                mFillPrintRibbonBtn = new Btn( Btn::Size::Large, Btn::Variant::Primary, mDataFillOutputGroup );
+                auto* outputGroup = tab->addGroup( tr( "Output" ), QStringLiteral( "printer" ) );
+                mFillPrintRibbonBtn = new Btn( Btn::Size::Large, Btn::Variant::Primary, outputGroup );
                 mFillPrintRibbonBtn->setText( tr( "Print" ) );
                 mFillPrintRibbonBtn->setIconName( QStringLiteral( "printer" ) );
                 connect( mFillPrintRibbonBtn, &QAbstractButton::clicked, mFillView->printButton, &QAbstractButton::click );
-                mDataFillOutputGroup->addWidget( mFillPrintRibbonBtn );
+                outputGroup->addWidget( mFillPrintRibbonBtn );
 
-                auto* fillZpl = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillOutputGroup );
-                fillZpl->setText( tr( "Send to Zebra" ) );
-                fillZpl->setIconName( QStringLiteral( "send" ) );
-                connect( fillZpl, &QAbstractButton::clicked, mFillView->zplButton, &QAbstractButton::click );
-                mDataFillOutputGroup->addWidget( fillZpl );
-
-                mFillSystemDialogRibbonBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillOutputGroup );
+                mFillSystemDialogRibbonBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, outputGroup );
                 mFillSystemDialogRibbonBtn->setText( tr( "System dialog..." ) );
                 mFillSystemDialogRibbonBtn->setIconName( QStringLiteral( "settings" ) );
                 connect( mFillSystemDialogRibbonBtn, &QAbstractButton::clicked, mFillView->systemDialogButton, &QAbstractButton::click );
-                mDataFillOutputGroup->addWidget( mFillSystemDialogRibbonBtn );
+                outputGroup->addWidget( mFillSystemDialogRibbonBtn );
+
+                auto* fillHistory = new Btn( Btn::Size::Large, Btn::Variant::Standard, outputGroup );
+                fillHistory->setText( tr( "Print history..." ) );
+                fillHistory->setIconName( QStringLiteral( "clock" ) );
+                connect( fillHistory, &QAbstractButton::clicked, mFillView->printHistoryButton, &QAbstractButton::click );
+                outputGroup->addWidget( fillHistory );
 
                 connect( mFillView, &FillView::printAvailabilityChanged, this, [this]( bool canPrint )
                 {
                         if ( mFillPrintRibbonBtn )        mFillPrintRibbonBtn->setEnabled( canPrint );
                         if ( mFillSystemDialogRibbonBtn ) mFillSystemDialogRibbonBtn->setEnabled( canPrint );
                 } );
-
-                updateDataTabGroups();
-        }
-
-
-        void MainWindow::populatePrintTab()
-        {
-                using Btn = ribbon::RibbonButton;
-                ribbon::RibbonTab* tab = mRibbonBar->tab( ribbon::TabId::Print );
-
-                // Output
-                auto* outGrp = tab->addGroup( tr( "Output" ), QStringLiteral( "printer" ) );
-                mPrintRibbonBtn = new Btn( Btn::Size::Large, Btn::Variant::Primary, outGrp );
-                mPrintRibbonBtn->setText( tr( "Print" ) );
-                mPrintRibbonBtn->setIconName( QStringLiteral( "printer" ) );
-                connect( mPrintRibbonBtn, &QAbstractButton::clicked,
-                         mPrintView->printButton, &QAbstractButton::click );
-                outGrp->addWidget( mPrintRibbonBtn );
-
-                mPrintSystemDialogRibbonBtn = new Btn( Btn::Size::Large, Btn::Variant::Standard, outGrp );
-                mPrintSystemDialogRibbonBtn->setText( tr( "System dialog..." ) );
-                mPrintSystemDialogRibbonBtn->setIconName( QStringLiteral( "settings" ) );
-                connect( mPrintSystemDialogRibbonBtn, &QAbstractButton::clicked,
-                         mPrintView->systemDialogButton, &QAbstractButton::click );
-                outGrp->addWidget( mPrintSystemDialogRibbonBtn );
-
-                connect( mPrintView, &PrintView::printAvailabilityChanged, this, [this]( bool canPrint )
-                {
-                        if ( mPrintRibbonBtn )             mPrintRibbonBtn->setEnabled( canPrint );
-                        if ( mPrintSystemDialogRibbonBtn ) mPrintSystemDialogRibbonBtn->setEnabled( canPrint );
-                } );
+                connect( mFillView, &FillView::fillRowCountChanged, this, [this]() { updateExportRowsActions(); } );
 
                 // Printer
                 auto* prnGrp = tab->addGroup( tr( "Printer" ), QStringLiteral( "printer" ) );
@@ -1412,17 +1334,17 @@ namespace glabels
                 pCol->addWidget( mPrintTabStatusLabel );
                 prnGrp->addLayout( pCol );
 
-                // Keep Print ribbon destination combo synced with PrintView::destinationCombo
+                // Keep the Print ribbon destination combo synced with the page's destination combo
                 connect( mPrintTabDestCombo, QOverload<int>::of( &QComboBox::activated ),
                          this, [this]( int idx )
                          {
-                                 if ( !mSyncingRibbon && mPrintView && idx >= 0 && idx < mPrintView->destinationCombo->count() )
+                                 if ( !mSyncingRibbon && mFillView && idx >= 0 && idx < mFillView->destinationCombo->count() )
                                  {
-                                         mPrintView->destinationCombo->setCurrentIndex( idx );
+                                         mFillView->destinationCombo->setCurrentIndex( idx );
                                          updatePrintTabInfo();
                                  }
                          } );
-                connect( mPrintView->destinationCombo, QOverload<int>::of( &QComboBox::currentIndexChanged ),
+                connect( mFillView->destinationCombo, QOverload<int>::of( &QComboBox::currentIndexChanged ),
                          this, [this]() { updatePrintTabInfo(); } );
                 connect( PrinterMonitor::instance(), &PrinterMonitor::availablePrintersChanged,
                          this, [this]() { updatePrintTabInfo(); } );
@@ -2194,6 +2116,8 @@ namespace glabels
                                                  mObjectEditor->setImageField( key );
                                                  break;
                                          default:
+                                                 // Nothing to insert into: place it on the label as new text
+                                                 addFieldAsNewText( key );
                                                  break;
                                          }
                                  } );
@@ -2346,37 +2270,33 @@ namespace glabels
 
 
         ///
-        /// Create Merge Page
+        /// Variables dialog: the label's variables (add, edit, delete through EditVariableDialog),
+        /// opened from the Label tab and the Content panel.  Every change is undoable.
         ///
-        QWidget* MainWindow::createMergePage()
+        void MainWindow::createVariablesDialog()
         {
-                mMergeView = new MergeView();
-                return mMergeView;
+                mVariablesDialog = new QDialog( this );
+                mVariablesDialog->setObjectName( QStringLiteral( "variablesDialog" ) );
+                mVariablesDialog->setWindowTitle( tr( "Variables" ) );
+                mVariablesDialog->setModal( true );
+                mVariablesDialog->resize( 720, 440 );
+
+                auto* layout = new QVBoxLayout( mVariablesDialog );
+                layout->setContentsMargins( 20, 16, 20, 16 );
+                layout->setSpacing( 12 );
+
+                mVariablesView = new VariablesView( mVariablesDialog );
+                mVariablesView->setDialogHosted( true );
+                layout->addWidget( mVariablesView, 1 );
+
+                auto* buttons = new QDialogButtonBox( QDialogButtonBox::Close, mVariablesDialog );
+                connect( buttons, &QDialogButtonBox::rejected, mVariablesDialog, &QDialog::reject );
+                layout->addWidget( buttons );
         }
 
 
         ///
-        /// Create Variables Page
-        ///
-        QWidget* MainWindow::createVariablesPage()
-        {
-                mVariablesView = new VariablesView();
-                return mVariablesView;
-        }
-
-
-        ///
-        /// Create Print Page
-        ///
-        QWidget* MainWindow::createPrintPage()
-        {
-                mPrintView = new PrintView();
-                return mPrintView;
-        }
-
-
-        ///
-        /// Create Fill Page
+        /// Create Fill Page (the Print tab's page)
         ///
         QWidget* MainWindow::createFillPage()
         {
@@ -2404,11 +2324,6 @@ namespace glabels
                 mCurrentPage = page;
                 mPages->setCurrentIndex( pageIndex( page ) );
 
-                if ( auto sub = ribbon::dataSubPageForPage( page ) )
-                {
-                        mLastDataSubPage = *sub;
-                }
-
                 if ( syncRibbon && !mRibbonBar->isWelcomeMode() )
                 {
                         const ribbon::TabId targetTab = ribbon::tabForPage( page );
@@ -2424,7 +2339,6 @@ namespace glabels
                 {
                         mLabelEditor->setFocus( Qt::OtherFocusReason );
                 }
-                updateDataTabGroups();
                 updateContextualTabState( false );
                 manageActions();
         }
@@ -2437,13 +2351,18 @@ namespace glabels
                         return;
                 }
 
-                if ( auto targetPage = ribbon::pageForTab( id, mLastDataSubPage ) )
+                if ( auto targetPage = ribbon::pageForTab( id ) )
                 {
                         switchToPage( *targetPage, false );
                 }
                 else
                 {
-                        // View and Help stay on the current page (SPEC 3.2)
+                        // View's controls (grid, markup, snap, zoom, Content panel) act on the label editor, so
+                        // it shows the editor, not whatever page was open before.  Help leaves the page alone.
+                        if ( id == ribbon::TabId::View && mCurrentPage != ribbon::PageId::Editor )
+                        {
+                                switchToPage( ribbon::PageId::Editor, false );
+                        }
                         updateContextualTabState( false );
                         manageActions();
                 }
@@ -2545,31 +2464,6 @@ namespace glabels
         }
 
 
-        void MainWindow::updateDataTabGroups()
-        {
-                const bool isMerge = ( mLastDataSubPage == ribbon::DataSubPage::Merge );
-                const bool isVars  = ( mLastDataSubPage == ribbon::DataSubPage::Variables );
-                const bool isFill  = ( mLastDataSubPage == ribbon::DataSubPage::Fill );
-
-                if ( mDataMergeBtn )     mDataMergeBtn->setChecked( isMerge );
-                if ( mDataVariablesBtn ) mDataVariablesBtn->setChecked( isVars );
-                if ( mDataFillBtn )      mDataFillBtn->setChecked( isFill );
-
-                if ( mDataMergeSourceGroup )  mDataMergeSourceGroup->setVisible( isMerge );
-                if ( mDataMergeRecordsGroup ) mDataMergeRecordsGroup->setVisible( isMerge );
-                if ( mDataVarsGroup )         mDataVarsGroup->setVisible( isVars );
-                if ( mDataFillRowsGroup )     mDataFillRowsGroup->setVisible( isFill );
-                if ( mDataFillLiveGroup )     mDataFillLiveGroup->setVisible( isFill );
-                if ( mDataFillIoGroup )       mDataFillIoGroup->setVisible( isFill );
-                if ( mDataFillOutputGroup )   mDataFillOutputGroup->setVisible( isFill );
-
-                if ( auto* dataTab = mRibbonBar ? mRibbonBar->tab( ribbon::TabId::Data ) : nullptr )
-                {
-                        dataTab->updateLayoutState();
-                }
-        }
-
-
         void MainWindow::updateLabelTabInfo()
         {
                 if ( !mModel || !mLabelTabName )
@@ -2623,7 +2517,7 @@ namespace glabels
 
         void MainWindow::updatePrintTabInfo()
         {
-                if ( !mPrintTabDestCombo || !mPrintView )
+                if ( !mPrintTabDestCombo || !mFillView )
                 {
                         return;
                 }
@@ -2631,11 +2525,11 @@ namespace glabels
                 mSyncingRibbon = true;
                 const QSignalBlocker blocker( mPrintTabDestCombo );
                 mPrintTabDestCombo->clear();
-                for ( int i = 0; i < mPrintView->destinationCombo->count(); ++i )
+                for ( int i = 0; i < mFillView->destinationCombo->count(); ++i )
                 {
-                        mPrintTabDestCombo->addItem( mPrintView->destinationCombo->itemText( i ) );
+                        mPrintTabDestCombo->addItem( mFillView->destinationCombo->itemText( i ) );
                 }
-                mPrintTabDestCombo->setCurrentIndex( mPrintView->destinationCombo->currentIndex() );
+                mPrintTabDestCombo->setCurrentIndex( mFillView->destinationCombo->currentIndex() );
 
                 if ( mPrintTabStatusLabel )
                 {
@@ -2657,12 +2551,45 @@ namespace glabels
                         }
                 }
 
-                if ( mPrintRibbonBtn && mPrintSystemDialogRibbonBtn )
-                {
-                        mPrintRibbonBtn->setEnabled( mPrintView->printButton->isEnabled() );
-                        mPrintSystemDialogRibbonBtn->setEnabled( mPrintView->systemDialogButton->isEnabled() );
-                }
                 mSyncingRibbon = false;
+        }
+
+
+        ///
+        /// Deploy is experimental and off by default (Preferences > Advanced).  Applied live:
+        /// the tab, its page and its action come and go with the setting.
+        ///
+        void MainWindow::applyDeploySetting()
+        {
+                const bool on = model::Settings::enableDeploy();                if ( mRibbonBar )
+                {
+                        mRibbonBar->setTabHidden( ribbon::TabId::Deploy, !on );
+                }
+                if ( fileShowDeployPageAction )
+                {
+                        fileShowDeployPageAction->setVisible( on );
+                }
+                if ( !on && mCurrentPage == ribbon::PageId::Deploy )
+                {
+                        switchToPage( ribbon::PageId::Editor, true );
+                }
+        }
+
+
+        ///
+        /// File > Export rows as CSV / Excel: only when the Print page has rows.
+        ///
+        void MainWindow::updateExportRowsActions()
+        {
+                const bool hasRows = mModel && mFillView && mFillView->fillRowCount() > 0;
+                if ( fileExportRowsCsvAction )
+                {
+                        fileExportRowsCsvAction->setEnabled( hasRows );
+                }
+                if ( fileExportRowsExcelAction )
+                {
+                        fileExportRowsExcelAction->setEnabled( hasRows );
+                }
         }
 
 
@@ -2706,9 +2633,6 @@ namespace glabels
                 const bool isWelcomePage    = ( mCurrentPage == ribbon::PageId::Welcome );
                 const bool isEditorPage     = ( mCurrentPage == ribbon::PageId::Editor );
                 const bool isPropertiesPage = ( mCurrentPage == ribbon::PageId::Properties );
-                const bool isMergePage      = ( mCurrentPage == ribbon::PageId::Merge );
-                const bool isVariablesPage  = ( mCurrentPage == ribbon::PageId::Variables );
-                const bool isFillPage       = ( mCurrentPage == ribbon::PageId::Fill );
                 const bool isPrintPage      = ( mCurrentPage == ribbon::PageId::Print );
                 const bool isDeployPage     = ( mCurrentPage == ribbon::PageId::Deploy );
 
@@ -2742,15 +2666,11 @@ namespace glabels
                 fileSaveAsAction->setEnabled( hasModel );
                 fileShowEditorPageAction->setEnabled( !isWelcomePage && !isEditorPage );
                 fileShowPropertiesPageAction->setEnabled( !isWelcomePage && !isPropertiesPage );
-                // Data sub-page toggles stay enabled and show checked state for the active page (SPEC 6.1, s10-s12)
-                fileShowMergePageAction->setEnabled( !isWelcomePage );
-                fileShowMergePageAction->setChecked( isMergePage );
-                fileShowVariablesPageAction->setEnabled( !isWelcomePage );
-                fileShowVariablesPageAction->setChecked( isVariablesPage );
+                labelVariablesAction->setEnabled( hasModel );
                 fileShowFillPageAction->setEnabled( !isWelcomePage );
-                fileShowFillPageAction->setChecked( isFillPage );
                 fileShowPrintPageAction->setEnabled( !isWelcomePage && !isPrintPage );
-                fileShowDeployPageAction->setEnabled( !isWelcomePage && !isDeployPage );
+                fileShowDeployPageAction->setEnabled( !isWelcomePage && !isDeployPage && model::Settings::enableDeploy() );
+                updateExportRowsActions();
                 fileTemplateDesignerAction->setEnabled( true );
                 fileCloseAction->setEnabled( true );
                 fileExitAction->setEnabled( true );
@@ -2854,12 +2774,7 @@ namespace glabels
                 contextPasteAction->setEnabled( isEditorPage && canPaste );
                 contextDeleteAction->setEnabled( isEditorPage && hasSelection );
 
-                // Keep Print / Fill output button enable states mirrored
-                if ( mPrintRibbonBtn && mPrintView )
-                {
-                        mPrintRibbonBtn->setEnabled( mPrintView->printButton->isEnabled() );
-                        mPrintSystemDialogRibbonBtn->setEnabled( mPrintView->systemDialogButton->isEnabled() );
-                }
+                // Keep the Print tab's output buttons mirrored on the page's
                 if ( mFillPrintRibbonBtn && mFillView )
                 {
                         mFillPrintRibbonBtn->setEnabled( mFillView->printButton->isEnabled() );
@@ -3034,21 +2949,26 @@ namespace glabels
         }
 
 
-        void MainWindow::fileShowMergePage()
+        ///
+        /// Variables dialog (Label tab > Variables..., Content panel > Manage...).  Modal over the
+        /// label; edits go through the undo stack.
+        ///
+        void MainWindow::showVariablesDialog()
         {
-                switchToPage( ribbon::PageId::Merge, true );
+                if ( !mModel || !mVariablesDialog )
+                {
+                        return;
+                }
+                mVariablesDialog->exec();
         }
 
 
-        void MainWindow::fileShowVariablesPage()
-        {
-                switchToPage( ribbon::PageId::Variables, true );
-        }
-
-
+        ///
+        /// Rows and print (Ctrl+5): the Print tab.  Kept as an alias of Ctrl+P.
+        ///
         void MainWindow::fileShowFillPage()
         {
-                switchToPage( ribbon::PageId::Fill, true );
+                switchToPage( ribbon::PageId::Print, true );
         }
 
 
@@ -3060,7 +2980,31 @@ namespace glabels
 
         void MainWindow::fileShowDeployPage()
         {
-                switchToPage( ribbon::PageId::Deploy, true );
+                if ( model::Settings::enableDeploy() )
+                {
+                        switchToPage( ribbon::PageId::Deploy, true );
+                }
+        }
+
+
+        ///
+        /// File > Export rows as CSV / Excel: the same code the Print page's export buttons run.
+        ///
+        void MainWindow::fileExportRowsCsv()
+        {
+                if ( mFillView && mFillView->fillRowCount() > 0 )
+                {
+                        mFillView->exportCsvButton->click();
+                }
+        }
+
+
+        void MainWindow::fileExportRowsExcel()
+        {
+                if ( mFillView && mFillView->fillRowCount() > 0 )
+                {
+                        mFillView->exportExcelButton->click();
+                }
         }
 
 
@@ -3175,6 +3119,31 @@ namespace glabels
                 connect( mContentPanel, &ribbon::ContentPanel::refreshSourceRequested, this,
                          [this]() { mFillView->refreshExternalSource(); } );
 
+                connect( mContentPanel, &ribbon::ContentPanel::columnAddRequested, this, &MainWindow::addFieldAsNewText );
+                connect( mContentPanel, &ribbon::ContentPanel::importFileRequested, this, &MainWindow::importRowsFromFile );
+                connect( mContentPanel, &ribbon::ContentPanel::manageVariablesRequested, this,
+                         [this]() { labelVariablesAction->trigger(); } );
+                connect( mContentPanel, &ribbon::ContentPanel::rowsAndPrintRequested, this,
+                         [this]() { fileShowFillPageAction->trigger(); } );
+                connect( mContentPanel, &ribbon::ContentPanel::disconnectSourceRequested, this,
+                         [this]()
+                         {
+                                 const bool isFile = mModel
+                                         && mModel->externalDataSource().kind == model::ExternalSourceKind::File;
+                                 const QString title    = isFile ? tr( "Unlink data file" )
+                                                                 : tr( "Disconnect data source" );
+                                 const QString question = isFile
+                                         ? tr( "Unlink this file and clear its rows? The label keeps its fields." )
+                                         : tr( "Unlink this data source from the label? The label keeps its fields." );
+                                 if ( QMessageBox::question( this, title, question ) == QMessageBox::Yes )
+                                 {
+                                         QMetaObject::invokeMethod( mFillView, "onUnlinkExternalSourceClicked" );
+                                 }
+                         } );
+
+                // A drop selects the object it landed on; keep the columns in view for the next drop
+                connect( mLabelEditor, &LabelEditor::fieldDropped, mContentPanel, &ribbon::ContentPanel::revealDataSection );
+
                 connect( mContentPanel, &ribbon::ContentPanel::columnChosen, this,
                          [this]( const QString& field, const QString& column )
                          {
@@ -3183,7 +3152,14 @@ namespace glabels
                                          return;
                                  }
                                  model::ExternalDataSource src = mModel->externalDataSource();
-                                 src.columnMap.insert( field, column == ribbon::ContentPanel::blankColumnToken() ? QString() : column );
+                                 if ( column == ribbon::ContentPanel::resetColumnToken() )
+                                 {
+                                         src.columnMap.remove( field );   // back to matching by name
+                                 }
+                                 else
+                                 {
+                                         src.columnMap.insert( field, column == ribbon::ContentPanel::blankColumnToken() ? QString() : column );
+                                 }
                                  mUndoRedoModel->checkpoint( tr( "Choose column" ) );
                                  mModel->setExternalDataSource( src );
                          } );
@@ -3200,6 +3176,131 @@ namespace glabels
                         switchToPage( ribbon::PageId::Editor, true );
                         mContentPanel->revealDataSection();
                 } );
+
+                connect( mFillView, &FillView::reprintLoaded, this, [this]()
+                {
+                        fileShowFillPageAction->trigger();
+                } );
+        }
+
+
+        ///
+        /// Put a data column on the label as a new text object, below whatever is already there.
+        /// Used when a column is activated with nothing to insert it into.
+        ///
+        void MainWindow::addFieldAsNewText( const QString& field )
+        {
+                if ( !mModel || !mUndoRedoModel )
+                {
+                        return;
+                }
+
+                mUndoRedoModel->checkpoint( tr( "Add field" ) );
+
+                auto* text = new model::ModelTextObject();
+                text->setText( QStringLiteral( "${%1}" ).arg( field ) );
+                text->setSize( text->naturalSize() );
+
+                double bottom = 0;
+                for ( const auto* object : mModel->objectList() )
+                {
+                        bottom = qMax( bottom, ( object->y0() + object->h() ).pt() );
+                }
+                const double y = ( bottom > 0 ) ? bottom + 6 : 12;
+                text->setPosition( model::Distance::pt( 12 ), model::Distance::pt( y ) );
+
+                mModel->addObject( text );
+                mModel->unselectAll();
+                mModel->selectObject( text );
+                if ( mContentPanel )
+                {
+                        mContentPanel->revealDataSection();   // more columns to place
+                }
+        }
+
+
+        ///
+        /// F6 / Shift+F6: move keyboard focus to the next / previous pane (ribbon, label, Content panel).
+        ///
+        void MainWindow::cyclePane( bool forward )
+        {
+                QList<QWidget*> panes;
+                panes << mRibbonBar;
+                if ( mLabelEditor && mLabelEditor->isVisible() )
+                {
+                        panes << mLabelEditor;
+                }
+                if ( mContentPanel && mContentPanel->isVisible() )
+                {
+                        panes << mContentPanel;
+                }
+                if ( panes.size() < 2 )
+                {
+                        return;
+                }
+
+                QWidget* current = QApplication::focusWidget();
+                int index = -1;
+                for ( int i = 0; i < panes.size(); ++i )
+                {
+                        if ( panes[i] == current || ( current && panes[i]->isAncestorOf( current ) ) )
+                        {
+                                index = i;
+                        }
+                }
+                const int n = static_cast<int>( panes.size() );
+                const int next = ( ( index < 0 ? 0 : index ) + ( forward ? 1 : n - 1 ) ) % n;
+
+                QWidget* target = panes[next];
+                if ( target->focusPolicy() == Qt::NoFocus )
+                {
+                        // A container: focus the first thing in it that takes focus
+                        for ( QWidget* child : target->findChildren<QWidget*>() )
+                        {
+                                if ( child->focusPolicy() != Qt::NoFocus && child->isVisibleTo( target ) && child->isEnabled() )
+                                {
+                                        target = child;
+                                        break;
+                                }
+                        }
+                }
+                target->setFocus( Qt::TabFocusReason );
+        }
+
+
+        ///
+        /// Choose a CSV or Excel file and bring its rows in, without leaving the page the person is on;
+        /// the columns then appear in the Data tab of the Content panel.
+        ///
+        void MainWindow::importRowsFromFile( bool excel )
+        {
+                if ( QAbstractButton* button = excel ? mFillView->importExcelButton : mFillView->importCsvButton )
+                {
+                        button->click();
+                }
+                if ( mModel && mModel->externalDataSource().isValid() && mContentPanel )
+                {
+                        viewContentPanelAction->setChecked( true );   // the columns are in the panel
+                        mContentPanel->revealDataSection();
+                }
+        }
+
+
+        void MainWindow::prepareForSave()
+        {
+                if ( mFillView )
+                {
+                        mFillView->suspendMergeForSave();
+                }
+        }
+
+
+        void MainWindow::finishSave()
+        {
+                if ( mFillView )
+                {
+                        mFillView->resumeMergeAfterSave();
+                }
         }
 
 
@@ -3540,6 +3641,7 @@ namespace glabels
                         const QSignalBlocker b( viewSnapSafeAreaAction );
                         viewSnapSafeAreaAction->setChecked( model::Settings::snapSafeArea() );
                 }
+                applyDeploySetting();
                 manageActions();
                 updateLabelTabInfo();
                 updateStatusBarSummary();

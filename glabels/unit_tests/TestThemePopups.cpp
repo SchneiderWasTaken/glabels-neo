@@ -395,11 +395,12 @@ void TestThemePopups::comboInEveryDialogAndPage()
                         checkAll( &window, "text-tools" );
 
                         labelModel->unselectAll();
+                        // Deploy is behind a preference (off by default): turn it on for this check
+                        const bool deployWas = model::Settings::enableDeploy();
+                        model::Settings::setEnableDeploy( true );
                         const struct { ribbon::TabId tab; const char* slot; const char* name; } pages[] = {
                                 { ribbon::TabId::Label,  nullptr,                 "label" },
-                                { ribbon::TabId::Data,   "fileShowMergePage",     "merge" },
-                                { ribbon::TabId::Data,   "fileShowFillPage",      "fill" },
-                                { ribbon::TabId::Print,  nullptr,                 "print" },
+                                { ribbon::TabId::Print,  "fileShowFillPage",      "print" },
                                 { ribbon::TabId::Deploy, nullptr,                 "deploy" },
                                 { ribbon::TabId::View,   nullptr,                 "view" },
                         };
@@ -413,10 +414,13 @@ void TestThemePopups::comboInEveryDialogAndPage()
                                 settle();
                                 checkAll( &window, page.name );
                         }
+                        model::Settings::setEnableDeploy( deployWas );
                 }
         }
 
-        QVERIFY2( measured > 10, qPrintable( QString::number( measured ) ) );
+        // A canary that the walk really measured combo boxes (not a count to defend: duplicate combos were
+        // removed on purpose, e.g. the footer's printer destination and the Label page's orientation box)
+        QVERIFY2( measured > 6, qPrintable( QString::number( measured ) ) );
         QVERIFY2( failures.isEmpty(), qPrintable( failures.join( "\n" ) ) );
 }
 

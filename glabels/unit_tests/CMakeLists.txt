@@ -77,6 +77,7 @@ target_include_directories (TestSnap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries (TestSnap glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
 add_test (NAME Snap COMMAND TestSnap)
 set_tests_properties (Snap PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # --- end ribbon-ui: core ---
 
 #=======================================
@@ -117,3 +118,54 @@ target_include_directories (TestDataInDesigner PRIVATE ${CMAKE_CURRENT_SOURCE_DI
 target_link_libraries (TestDataInDesigner glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
 add_test (NAME DataInDesigner COMMAND TestDataInDesigner)
 set_tests_properties (DataInDesigner PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+#=======================================
+# Test editor behaviour: new objects are visible, and text hit areas shrink with the text
+#=======================================
+qt6_wrap_cpp (TestEditorBehaviour_moc_sources TestEditorBehaviour.hpp)
+add_executable (TestEditorBehaviour TestEditorBehaviour.cpp ${TestEditorBehaviour_moc_sources})
+target_include_directories (TestEditorBehaviour PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries (TestEditorBehaviour glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
+add_test (NAME EditorBehaviour COMMAND TestEditorBehaviour)
+set_tests_properties (EditorBehaviour PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+#=======================================
+# Test print history: JSONL append/read back, trimming, corrupt-line tolerance, Reprint
+#=======================================
+qt6_wrap_cpp (TestPrintHistory_moc_sources TestPrintHistory.hpp)
+add_executable (TestPrintHistory TestPrintHistory.cpp ${TestPrintHistory_moc_sources})
+target_include_directories (TestPrintHistory PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries (TestPrintHistory glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
+add_test (NAME PrintHistory COMMAND TestPrintHistory)
+set_tests_properties (PrintHistory PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+#=======================================
+# Test Fill workflow: Fill default sub-page, check all/uncheck all, Zebra availability
+#=======================================
+qt6_wrap_cpp (TestFillWorkflow_moc_sources TestFillWorkflow.hpp)
+add_executable (TestFillWorkflow TestFillWorkflow.cpp ${TestFillWorkflow_moc_sources})
+target_include_directories (TestFillWorkflow PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries (TestFillWorkflow glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
+add_test (NAME FillWorkflow COMMAND TestFillWorkflow)
+set_tests_properties (FillWorkflow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+#=======================================
+# Captures the main window in many states for visual review; skipped unless GLABELS_UI_STATES is set
+#=======================================
+qt6_wrap_cpp (TestUiStates_moc_sources TestUiStates.hpp)
+add_executable (TestUiStates TestUiStates.cpp ${TestUiStates_moc_sources})
+target_include_directories (TestUiStates PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries (TestUiStates glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
+add_test (NAME UiStates COMMAND TestUiStates)
+set_tests_properties (UiStates PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+#=======================================
+# Test layout geometry: Content panel card clipping, the LayoutAssertions harness
+# over every Content panel state (both themes, bigger fonts) and the Home tab
+#=======================================
+qt6_wrap_cpp (TestLayoutGeometry_moc_sources TestLayoutGeometry.hpp)
+add_executable (TestLayoutGeometry TestLayoutGeometry.cpp ${TestLayoutGeometry_moc_sources})
+target_include_directories (TestLayoutGeometry PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries (TestLayoutGeometry glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
+add_test (NAME LayoutGeometry COMMAND TestLayoutGeometry)
+set_tests_properties (LayoutGeometry PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

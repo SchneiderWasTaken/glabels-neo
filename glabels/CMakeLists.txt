@@ -34,6 +34,8 @@ set (glabels_sources
   PaletteUtil.cpp
   PreferencesDialog.cpp
   PrinterMonitor.cpp
+  PrintHistory.cpp
+  PrintHistoryDialog.cpp
   PrintView.cpp
   PropertiesView.cpp
   Preview.cpp
@@ -78,6 +80,8 @@ set (glabels_qobject_headers
   ObjectEditor.hpp
   PreferencesDialog.hpp
   PrinterMonitor.hpp
+  PrintHistory.hpp
+  PrintHistoryDialog.hpp
   PrintView.hpp
   PropertiesView.hpp
   Preview.hpp

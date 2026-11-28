@@ -90,8 +90,23 @@ namespace glabels::model
                 static QStringList unusedColumns( const QStringList&                  columns,
                                                   const QMap<QString,ColumnMatch>&    matches );
 
+                /// True for a column that carries the quantity: "Qty", "Quantity", "Copies", "Count",
+                /// "Labels" or "Number of labels" (ignoring case, spaces, and one trailing '.' or '?').
+                /// "Qty" always counts.  Any other alias does not when labelFields names a field the
+                /// label uses (e.g. ${count}), because then the column is data.
+                static bool isQuantityColumn( const QString& column, const QStringList& labelFields = {} );
+
+                /// True for a column that carries the print flag: "Print" or "Print?" (same rules as above).
+                static bool isPrintFlagColumn( const QString& column, const QStringList& labelFields = {} );
+
                 /// True for the columns that carry the quantity or the print flag, not a label field.
-                static bool isControlColumn( const QString& column );
+                static bool isControlColumn( const QString& column, const QStringList& labelFields = {} );
+
+                /// The first column that carries the quantity, or "Qty" when there is none.
+                static QString quantityColumn( const QStringList& columns, const QStringList& labelFields = {} );
+
+                /// The first column that carries the print flag, or "Print" when there is none.
+                static QString printFlagColumn( const QStringList& columns, const QStringList& labelFields = {} );
         };
 
 }

@@ -25,6 +25,7 @@
 
 #include "FillJobModel.hpp"
 #include "FillMerge.hpp"
+#include "PrintHistory.hpp"
 
 #include "datasource/GoogleSheetsClient.hpp"
 #include "datasource/RedashClient.hpp"
@@ -38,14 +39,21 @@
 
 #include <QDateTime>
 #include <QList>
+#include <QMap>
 #include <QSet>
 #include <QStringList>
 
 
+class QComboBox;
 class QFrame;
+class QHBoxLayout;
+class QKeyEvent;
 class QLabel;
+class QSpinBox;
+class QLineEdit;
 class QPushButton;
 class QToolButton;
+class QCheckBox;
 
 
 namespace glabels
@@ -87,26 +95,114 @@ namespace glabels
                 // and make those columns read-only.  Empty path = disabled.
                 void setKioskSource( const QString& path, const QStringList& lockedFields );
 
-                /// When true (hosted inside MainWindow under Data > Fill), row/IO/output
+                /// When true (hosted inside MainWindow as the Print tab's page), row/IO/output
                 /// actions live on the ribbon instead of inline toolbars.
                 /// Defaults to false so standalone glabels-fill kiosk keeps its inline controls.
                 void setRibbonHosted( bool hosted );
                 bool isRibbonHosted() const;
 
-                // External data source actions (mirrored on the Data > Fill ribbon)
+                // External data source actions (mirrored on the Print tab ribbon)
                 QToolButton* linkExternalSourceButton{ nullptr };
                 QToolButton* linkGoogleSheetsButton{ nullptr };
                 QToolButton* refreshExternalSourceButton{ nullptr };
 
+                // "Print history..." footer button (standalone kiosk).  The ribbon-hosted
+                // designer has its own button in the Print > Output group; both open the
+                // same dialog through onPrintHistoryClicked().
+                QPushButton* printHistoryButton{ nullptr };
+
+                // Print-time "Continue numbering from the last job" option (Fill footer
+                // row, next to "Start at position").  Created in code, not in the .ui.
+                // Only shown for labels that actually have counting variables.
+                QCheckBox*   continueNumberingCheck{ nullptr };
+                QLabel*      nextValuesLabel{ nullptr };
+                QPushButton* resetNumberingButton{ nullptr };
+
+                // Print options (the footer's second row): every option of the old Print page.
+                // Copies repeats the whole job; collation and groups only matter with more than
+                // one copy.  Defaults are today's Fill behaviour: 1 copy, collated, contiguous.
+                // Runtime only, like the old page: nothing is saved.
+                QSpinBox*    copiesSpin{ nullptr };
+                QComboBox*   collateCombo{ nullptr };      // 0 = collated, 1 = uncollated
+                QComboBox*   groupsCombo{ nullptr };       // 0 = contiguous, 1 = each group on a new page
+                QCheckBox*   printOutlinesCheck{ nullptr };
+                QCheckBox*   printCropMarksCheck{ nullptr };
+                QCheckBox*   printReverseCheck{ nullptr };
+
+                // "Expand preview" in the Sheet preview header: the preview takes the page's
+                // full width (rows hidden), "Back to rows" or Esc returns.
+                QToolButton* expandPreviewButton{ nullptr };
+                QToolButton* fullScreenPreviewButton{ nullptr };
+
+                // The page's own Print button (ribbon-hosted page): where the eye ends up after the print options
+                QPushButton* pagePrintButton{ nullptr };
+
+                /// The sheet as it will print, in a large resizable window with its own page selector.
+                void showFullScreenPreview();
+                void setPreviewExpanded( bool expanded );
+                bool isPreviewExpanded() const;
+
+                /// The renderer behind the preview and every print path (read-only, for tests).
+                const model::PageRenderer& renderer() const { return mRenderer; }
+
+                /// Name -> value overrides the next job starts its counting variables
+                /// (Increment other than NEVER) from: where the previous job ended
+                /// while "Continue numbering from the last job" is on.  Empty when
+                /// the option is off or nothing was carried yet -- the label's own
+                /// initial values then apply.  Runtime only, never saved.
+                QMap<QString,QString> numberingStartValues() const;
+
+                // Check / uncheck the Print flag on every fill job.  These act on
+                // ALL rows, including rows hidden by the row filter: a hidden,
+                // checked row still prints.
+                void checkAllRows();
+                void uncheckAllRows();
+
+                // Show only rows whose cells contain `text` (case-insensitive, any
+                // column).  Empty text shows every row.  Filtering only changes
+                // which rows are visible; it never changes a row's checked state,
+                // quantity, or the print summary.
+                void setRowFilter( const QString& text );
+                QString rowFilter() const;
+
+                // Number of fill rows currently staged in the jobs table.
+                int fillRowCount() const;
+
+                /// What the ticked rows would print (not the start position): two equal signatures in a row
+                /// mean the same labels are about to be printed twice.
+                QByteArray printSignature() const;
+
+                /// A job was sent to a printer: remember it and, on sheet labels, move Start at position
+                /// past the labels just used.  When `kind`/`printerName` are given, the job is
+                /// also added to the local print history.
+                void notePrinted( int nLabels, bool onSheets,
+                                  PrintHistory::DestinationKind kind = PrintHistory::DestinationKind::None,
+                                  const QString& printerName = QString() );
+
+                /// Replace the current fill rows with a past job's rows (for reprint), all
+                /// Print-checked.  Does not print anything.
+                void loadJobRows( const QList<PrintHistory::Row>& rows );
+
                 void openExternalSourceDialog(
                         model::ExternalSourceKind preferredKind = model::ExternalSourceKind::Redash );
+                void chooseFileSource();
+                bool importFile( const QString& path,
+                                 const QString& format = QString(),
+                                 QString*       errorOut = nullptr );
                 void refreshExternalSource();
+
+                /// Re-read the linked File source and update the table's rows.
+                void refreshImportedFile();
+
                 void applyExternalFetchResult( const datasource::FetchResult& result );
                 datasource::RedashClient* redashClient() { return &mRedashClient; }
                 datasource::GoogleSheetsClient* googleSheetsClient() { return &mGoogleSheetsClient; }
 
         signals:
                 void printAvailabilityChanged( bool canPrint );
+
+                /// The number of rows in the table may have changed (File > Export rows ...).
+                void fillRowCountChanged( int rowCount );
                 void externalSourceStateChanged( bool hasSource, bool isRefreshing );
 
                 /// Source name and sync status, for the Data panel.  isError: status is a problem.
@@ -114,6 +210,9 @@ namespace glabels
 
                 /// The strip asking for column choices was clicked: show the Data panel.
                 void mapColumnsRequested();
+
+                /// A past job's rows were loaded for reprint: switch to the Fill page.
+                void reprintLoaded();
 
 
                 /////////////////////////////////
@@ -141,6 +240,10 @@ namespace glabels
                 void onPrintButtonClicked();
                 void onSystemDialogButtonClicked();
                 void onZplButtonClicked();
+                void onPrintHistoryClicked();
+
+                void onContinueNumberingToggled( bool on );
+                void onResetNumberingClicked();
 
                 void onLinkExternalSourceClicked();
                 void onLinkGoogleSheetsClicked();
@@ -159,6 +262,7 @@ namespace glabels
         protected:
                 void showEvent( QShowEvent* event ) override;
                 void hideEvent( QHideEvent* event ) override;
+                void keyPressEvent( QKeyEvent* event ) override;   // Esc leaves the expanded preview
 
 
                 /////////////////////////////////
@@ -172,16 +276,41 @@ namespace glabels
                 QStringList collectFieldNames() const;
                 void refreshFields();
 
-                // Read all rows from a CSV or .xlsx source (by extension).
+                // Read all rows from a CSV, TSV, or .xlsx file.
                 QList<QMap<QString,QString>> readSourceRows( const QString& path,
-                                                             QStringList* headerOut = nullptr ) const;
+                                                             QStringList*   headerOut = nullptr,
+                                                             const QString& format = QString(),
+                                                             const QString& sheetName = QString(),
+                                                             QString*       errorOut = nullptr ) const;
 
                 QList<FillJob> visibleJobs() const;
                 QList<merge::Record> buildRecords( const QList<FillJob>& jobs ) const;
                 QList<FillJob> checkedJobs() const;
+                bool confirmPreflight();
 
                 void installFillMerge();
                 void restoreMerge();
+
+        public:
+                /// The Fill merge stands in for the label's own merge while this page is open.  Saving must write the
+                /// label's real merge, so the window calls these around a save: the real one is put back, then the Fill
+                /// merge returns.
+                void suspendMergeForSave();
+                void resumeMergeAfterSave();
+
+        private:
+
+                void applyNumberingOverrides();
+                void updateNumberingCaption();
+
+                /// Copies, collation, groups, start position, outlines, crop marks, reverse
+                /// into mRenderer (preview and every print path).
+                void applyPrintOptions();
+                QWidget* createPrintOptionsRow();
+
+                /// A label from the old Merge page (a merge with keys, no rows yet): bring its
+                /// selected records in as rows so it prints from here.
+                void seedRowsFromLegacyMerge();
 
                 void importRows( const QList<QMap<QString,QString>>& rows,
                                  const QStringList& header );
@@ -190,6 +319,8 @@ namespace glabels
                                         const QString&                      matchKeySetting,
                                         bool                                reapply = false );
                 void reapplySourceMapping();
+                void refreshFileSource();
+                void applyRowFilter();
                 void publishFillRows();
                 void updateUnmappedStrip();
                 bool ensureFreshExternalDataBeforePrint();
@@ -220,11 +351,33 @@ namespace glabels
                 QPushButton*             mBannerConfigureBtn{ nullptr };
                 QPushButton*             mBannerUnlinkBtn{ nullptr };
 
+                QLineEdit*               mFilterEdit{ nullptr };
+                QToolButton*             mFilterClearButton{ nullptr };
+                QLabel*                  mFilterCountLabel{ nullptr };
+
+                QWidget*                 mRowsPane{ nullptr };
+                QWidget*                 mPreviewCard{ nullptr };
+                QHBoxLayout*             mMiddleRow{ nullptr };
+                bool                     mPreviewExpanded{ false };
+
                 QFrame*                  mUnmappedStrip{ nullptr };
                 QLabel*                  mUnmappedLabel{ nullptr };
                 QPushButton*             mUnmappedBtn{ nullptr };
+                // Reprinted rows are on the table: the linked source (kept) must not refresh over them until the
+                // person presses Refresh
+                bool                     mReprintHold{ false };
+                // The file the table's rows were last read from; if the label's File source changes under us
+                // (undo, redo) the rows are read again so table and source never disagree
+                QString                  mLoadedFilePath;
+                QByteArray               mLastPrintSignature;
+                QDateTime                mLastPrintAt;
                 QMap<QString,QString>    mAppliedColumnMap;
                 QSet<QString>            mBoundFields;
+
+                // Where the counting variables ended in the previous job on this open
+                // label ("Continue numbering from the last job").  Runtime only, never
+                // saved, and the model's own initial values are never modified.
+                QMap<QString,QString>    mCarryValues;
 
                 QDateTime                mLastExternalSyncAt;
                 int                      mLastExternalRowCount{ 0 };
@@ -235,6 +388,7 @@ namespace glabels
                 merge::Merge*            mSavedMerge{ nullptr };
                 bool                     mBlocked{ false };
                 bool                     mInstalled{ false };
+                bool                     mResumeAfterSave{ false };
                 bool                     mRibbonHosted{ false };
         };
 

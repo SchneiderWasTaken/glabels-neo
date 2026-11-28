@@ -616,6 +616,45 @@ namespace glabels::model
         // --- end snapping & guides ---
 
 
+        // --- experimental features ---
+        bool Settings::enableDeploy()
+        {
+                instance()->beginGroup( "Experimental" );
+                const bool value = mInstance->value( "enableDeploy", false ).toBool();
+                mInstance->endGroup();
+                return value;
+        }
+
+
+        void Settings::setEnableDeploy( bool enabled )
+        {
+                instance()->beginGroup( "Experimental" );
+                mInstance->setValue( "enableDeploy", enabled );                mInstance->endGroup();
+                emit mInstance->changed();
+        }
+        // --- end experimental features ---
+
+
+        // --- print history ---
+        bool Settings::keepPrintHistory()
+        {
+                mInstance->beginGroup( "PrintHistory" );
+                const bool value = mInstance->value( "keep", true ).toBool();
+                mInstance->endGroup();
+                return value;
+        }
+
+
+        void Settings::setKeepPrintHistory( bool enabled )
+        {
+                mInstance->beginGroup( "PrintHistory" );
+                mInstance->setValue( "keep", enabled );
+                mInstance->endGroup();
+                emit mInstance->changed();
+        }
+        // --- end print history ---
+
+
         // --- external data sources ---
         QStringList Settings::recentRedashServers()
         {

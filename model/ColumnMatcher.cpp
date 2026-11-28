@@ -42,11 +42,97 @@ namespace glabels::model
         }
 
 
-        bool ColumnMatcher::isControlColumn( const QString& column )
+        namespace
         {
-                const QString c = column.trimmed();
-                return c.compare( QStringLiteral( "Qty" ),   Qt::CaseInsensitive ) == 0 ||
-                       c.compare( QStringLiteral( "Print" ), Qt::CaseInsensitive ) == 0;
+                /// Trimmed, lower case, and without one trailing '.' or '?' ("Qty." and "Print?" agree with "qty" and "print").
+                QString controlKey( const QString& column )
+                {
+                        QString c = column.trimmed();
+                        if ( c.endsWith( QLatin1Char( '.' ) ) || c.endsWith( QLatin1Char( '?' ) ) )
+                        {
+                                c.chop( 1 );
+                                c = c.trimmed();
+                        }
+                        return c.toLower();
+                }
+
+                /// True when a label field has the same name as the column (ignoring case, spaces and punctuation).
+                bool isTakenByLabelField( const QString& column, const QStringList& labelFields )
+                {
+                        const QString nc = ColumnMatcher::normalize( column );
+                        if ( nc.isEmpty() )
+                        {
+                                return false;
+                        }
+                        for ( const QString& f : labelFields )
+                        {
+                                if ( ColumnMatcher::normalize( f ) == nc )
+                                {
+                                        return true;
+                                }
+                        }
+                        return false;
+                }
+        }
+
+
+        bool ColumnMatcher::isQuantityColumn( const QString& column, const QStringList& labelFields )
+        {
+                // "Qty" and "Print" always carry the control role, as they always have.
+                if ( column.trimmed().compare( QStringLiteral( "Qty" ), Qt::CaseInsensitive ) == 0 )
+                {
+                        return true;
+                }
+                static const QStringList names = { QStringLiteral( "qty" ),
+                                                   QStringLiteral( "quantity" ),
+                                                   QStringLiteral( "copies" ),
+                                                   QStringLiteral( "count" ),
+                                                   QStringLiteral( "labels" ),
+                                                   QStringLiteral( "number of labels" ) };
+                // A column named like a field the label uses is data, not a quantity.
+                return names.contains( controlKey( column ) ) && !isTakenByLabelField( column, labelFields );
+        }
+
+
+        bool ColumnMatcher::isPrintFlagColumn( const QString& column, const QStringList& labelFields )
+        {
+                if ( column.trimmed().compare( QStringLiteral( "Print" ), Qt::CaseInsensitive ) == 0 )
+                {
+                        return true;
+                }
+                return controlKey( column ) == QStringLiteral( "print" ) && !isTakenByLabelField( column, labelFields );
+        }
+
+
+        bool ColumnMatcher::isControlColumn( const QString& column, const QStringList& labelFields )
+        {
+                return isQuantityColumn( column, labelFields ) || isPrintFlagColumn( column, labelFields );
+        }
+
+
+        QString ColumnMatcher::quantityColumn( const QStringList& columns, const QStringList& labelFields )
+        {
+                for ( const QString& c : columns )
+                {
+                        if ( isQuantityColumn( c, labelFields ) )
+                        {
+                                return c;
+                        }
+                }
+                return QStringLiteral( "Qty" );
+        }
+
+
+        QString ColumnMatcher::printFlagColumn( const QStringList& columns, const QStringList& labelFields )
+        {
+                for ( const QString& c : columns )
+                {
+                        if ( isPrintFlagColumn( c, labelFields ) )
+                        {
+                                return c;
+                        }
+                }
+                return QStringLiteral( "Print" );
         }
 
 
@@ -179,7 +265,7 @@ namespace glabels::model
                 QStringList out;
                 for ( const QString& c : columns )
                 {
-                        if ( !used.contains( c ) && !isControlColumn( c ) )
+                        if ( !used.contains( c ) && !isControlColumn( c, matches.keys() ) )
                         {
                                 out.append( c );
                         }

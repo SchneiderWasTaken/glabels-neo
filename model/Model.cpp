@@ -609,7 +609,12 @@ namespace glabels::model
         ///
         void Model::onMergeSourceChanged()
         {
-                setModified();
+                // The Print page's stand-in merge (id "Fill") holds rows that are never saved with the label:
+                // changing them is not an edit of the label, and must not ask to save it
+                if ( !mMerge || mMerge->id() != QStringLiteral( "Fill" ) )
+                {
+                        setModified();
+                }
                 emit changed();
                 emit mergeSourceChanged();
         }

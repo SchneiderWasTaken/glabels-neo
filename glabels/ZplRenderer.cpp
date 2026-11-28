@@ -93,12 +93,13 @@ namespace glabels
         bool ZplRenderer::print( const model::Model* model,
                                  const QString& printerName,
                                  int copies,
-                                 bool showPreview )
+                                 bool showPreview,
+                                 const QMap<QString,QString>& variableStartValues )
         {
                 // Non-Zebra printers: use the normal QPrinter path.
                 if ( !isZebraPrinter( printerName ) )
                 {
-                        return sendViaQPrinter( model, printerName, copies );
+                        return sendViaQPrinter( model, printerName, copies, variableStartValues );
                 }
 
                 // Zebra printer: use ZPL.
@@ -106,11 +107,11 @@ namespace glabels
 
                 if ( showPreview )
                 {
-                        return previewDialog( model, profile, copies );
+                        return previewDialog( model, profile, copies, variableStartValues );
                 }
 
                 // No preview -- just send.
-                QByteArray zpl = renderZpl( model, profile.dpi, copies );
+                QByteArray zpl = renderZpl( model, profile.dpi, copies, variableStartValues );
                 if ( zpl.isEmpty() ) return false;
 
                 if ( printing::ZplPrinter::send( zpl, profile ) )
@@ -120,7 +121,7 @@ namespace glabels
 
                 // ZPL failed -- fall back to QPrinter.
                 qWarning() << "ZplRenderer: ZPL failed, falling back to QPrinter";
-                return sendViaQPrinter( model, printerName, copies );
+                return sendViaQPrinter( model, printerName, copies, variableStartValues );
         }
 
 
@@ -128,8 +129,26 @@ namespace glabels
         // ZPL rendering
         // ================================================================
 
+        // Start selected variables from overridden values on the render copy
+        // (the Fill page's runtime-only "Continue numbering from the last job"
+        // start values -- the model itself is never modified).
+        static void applyVariableStartValues( model::Variables&               variables,
+                                              const QMap<QString,QString>&   startValues )
+        {
+                for ( auto it = startValues.constBegin(); it != startValues.constEnd(); ++it )
+                {
+                        if ( variables.hasVariable( it.key() ) )
+                        {
+                                variables[it.key()].setInitialValue( it.value() );
+                                variables[it.key()].resetValue();
+                        }
+                }
+        }
+
+
         QByteArray ZplRenderer::renderZpl( const model::Model* model,
-                                           int dpi, int copies )
+                                           int dpi, int copies,
+                                           const QMap<QString,QString>& variableStartValues )
         {
                 double wInches = model->tmplate().pageWidth().in();
                 double hInches = model->tmplate().pageHeight().in();
@@ -154,6 +173,7 @@ namespace glabels
 
                 model::Variables variables( model->constVariables() );
                 variables.resetVariables();
+                applyVariableStartValues( variables, variableStartValues );
                 model->draw( &painter, false, glabels::merge::Record(), variables );
                 painter.end();
 
@@ -162,7 +182,8 @@ namespace glabels
         }
 
 
-        QImage ZplRenderer::renderPreview( const model::Model* model, int dpi )
+        QImage ZplRenderer::renderPreview( const model::Model* model, int dpi,
+                                           const QMap<QString,QString>& variableStartValues )
         {
                 double wInches = model->tmplate().pageWidth().in();
                 double hInches = model->tmplate().pageHeight().in();
@@ -181,6 +202,7 @@ namespace glabels
 
                 model::Variables vars( model->constVariables() );
                 vars.resetVariables();
+                applyVariableStartValues( vars, variableStartValues );
                 model->draw( &painter, false, glabels::merge::Record(), vars );
                 painter.end();
                 return image;
@@ -193,9 +215,10 @@ namespace glabels
 
         bool ZplRenderer::previewDialog( const model::Model* model,
                                           const PrinterProfile& profile,
-                                          int copies )
+                                          int copies,
+                                          const QMap<QString,QString>& variableStartValues )
         {
-                QImage preview = renderPreview( model, profile.dpi );
+                QImage preview = renderPreview( model, profile.dpi, variableStartValues );
                 if ( preview.isNull() ) return false;
 
                 QDialog dlg;
@@ -266,7 +289,7 @@ namespace glabels
                 bool sent = false;
 
                 QObject::connect(sendBtn, &QPushButton::clicked, [&]() {
-                        QByteArray zpl = renderZpl(model, profile.dpi, copies);
+                        QByteArray zpl = renderZpl(model, profile.dpi, copies, variableStartValues);
                         if (zpl.isEmpty()) return;
 
                         // Save the profile with the chosen transport.
@@ -325,7 +348,8 @@ namespace glabels
 
         bool ZplRenderer::sendViaQPrinter( const model::Model* model,
                                             const QString& printerName,
-                                            int copies )
+                                            int copies,
+                                            const QMap<QString,QString>& variableStartValues )
         {
                 auto info = QPrinterInfo::printerInfo( printerName );
                 if ( info.isNull() ) return false;
@@ -334,6 +358,7 @@ namespace glabels
                 printer.setColorMode( QPrinter::Color );
 
                 model::PageRenderer renderer( model );
+                renderer.setVariableStartValues( variableStartValues );
                 renderer.setNCopies( copies );
                 renderer.setStartItem( 0 );
                 renderer.print( &printer );

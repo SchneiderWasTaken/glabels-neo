@@ -388,6 +388,8 @@ namespace glabels::ribbon
 
                 addNavAction( mActions.fileSave, tr( "Save" ), QStringLiteral( "save" ) );
                 addNavAction( mActions.fileSaveAs, tr( "Save As..." ), QStringLiteral( "save-all" ) );
+                addNavAction( mActions.fileExportRowsCsv, tr( "Export rows as CSV..." ), QStringLiteral( "upload" ) );
+                addNavAction( mActions.fileExportRowsExcel, tr( "Export rows as Excel..." ), QStringLiteral( "upload" ) );
 
                 nav->addSpacing( 6 );
                 nav->addWidget( makeNavSeparator( mNavPanel ) );

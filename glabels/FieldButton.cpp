@@ -21,6 +21,8 @@
 
 #include "FieldButton.hpp"
 
+#include "model/ColumnMatcher.hpp"
+
 #include <QLineEdit>
 #include <QStandardItemModel>
 
@@ -51,14 +53,24 @@ namespace glabels
                 // Clear old keys
                 mMenu.clear();
 
+                // Names of the fields already on offer, so a column named like one of them stays data
+                QStringList fieldNames;
+                for ( const auto& key : merge->keys() )
+                {
+                        fieldNames.append( key );
+                }
+                for ( const auto& key : variables.keys() )
+                {
+                        fieldNames.append( key );
+                }
+
                 // Columns of the linked data source (Google Sheets, Redash)
                 QStringList columns;
                 for ( const QString& c : sourceColumns )
                 {
                         // Qty and Print columns control the printing; a name with } or : cannot be a ${...} field
                         if ( !c.trimmed().isEmpty() &&
-                             c.compare( QStringLiteral( "Qty" ),   Qt::CaseInsensitive ) != 0 &&
-                             c.compare( QStringLiteral( "Print" ), Qt::CaseInsensitive ) != 0 &&
+                             !model::ColumnMatcher::isControlColumn( c, fieldNames ) &&
                              !c.contains( QLatin1Char( '}' ) ) && !c.contains( QLatin1Char( ':' ) ) )
                         {
                                 columns.append( c );

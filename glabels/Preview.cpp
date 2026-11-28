@@ -137,7 +137,7 @@ namespace glabels
                                                     uint32_t            labelInstance)
         {
                 QColor numColor = theme::Theme::instance().palette().accent;
-                numColor.setAlpha( 72 );
+                numColor.setAlpha( 32 );   // a faint position guide: it must not compete with the label content
                 QBrush brush( numColor );
 
                 auto frame = mModel->tmplate().frame();

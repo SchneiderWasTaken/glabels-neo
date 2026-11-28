@@ -39,16 +39,38 @@ private slots:
         // No GUI
         void matcherPrefersChoiceThenNameThenNormalizedAndOnlySuggestsTheRest();
         void matcherBlankAndMissingChoice();
+        void quantityAndPrintColumnsAreRecognisedByName();
         void columnMapSurvivesSaveAndLoad();
         void fieldBindingsKnowComputedConstantAndUnusedFields();
         void fieldsComeFromBarcodeAndImageToo();
+        void dropCaptionTextDescribesWhatTheDropDoes();
 
         // Offscreen GUI
         void dropOnObjectsBindsThemAndDropOnEmptyLabelCreatesText();
+        void shiftDropAppendsOrPrependsToATextObject();
         void dropIsOneUndoStep();
+        void dropOnUnmappedPlaceholderRebindsItToTheColumn();
         void panelListsColumnsAndOffersChoicesForFieldsThatNeedOne();
         void panelEmptyStateOffersToConnect();
         void showRowDataChangesWhatTheEditorDraws();
+        void panelTabsFollowSelectionAndMappingsCanBeChanged();
+        void showRowDataOutlinesFieldsThatHaveNoColumn();
+
+        // Saved File data sources (CSV/TSV/Excel)
+        void fileImportListsColumnsAndNeedsAColumn();
+        void fileImportColumnChoiceFillsRowsAndClearRemovesTheSource();
+        void fileSourceXmlRoundTripWithColumnChoices();
+        void fileSourceRelativeAndAbsolutePathResolution();
+        void openingLabelWithFileSourceReReadsCsvAndFillsRows();
+        void missingFileSourceShowsInlineErrorAndKeepsChoices();
+        void oldFormatLabelWithoutExternalSourceStillLoads();
+
+        void rowPreviewStartsOnAndSamplesFollowTheRow();
+        void barcodeKnowsWhetherItsDataIsValidForARow();
+        void fileImportFillsFieldsWhoseHeadersDifferInCase();
+        void droppingAColumnOnALoneFieldRebindsItForFileImportsToo();
+        void f6MovesFocusBetweenPanes();
+        void captureWorkflowShots();
 };
 
 

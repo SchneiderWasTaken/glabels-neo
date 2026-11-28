@@ -46,6 +46,8 @@ namespace glabels::ribbon
                         QList<QAction*> fileRecent;
                         QAction*        fileSave{ nullptr };
                         QAction*        fileSaveAs{ nullptr };
+                        QAction*        fileExportRowsCsv{ nullptr };     // the Print page's rows
+                        QAction*        fileExportRowsExcel{ nullptr };   // nullptr without .xlsx support
                         QAction*        fileTemplateDesigner{ nullptr };
                         QAction*        editPreferences{ nullptr };
                         QAction*        fileClose{ nullptr };

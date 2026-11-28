@@ -131,6 +131,30 @@ namespace glabels
         }
 
 
+        void FillJobModel::setAllDoPrint( bool enabled )
+        {
+                if ( mJobs.isEmpty() )
+                {
+                        return;
+                }
+                bool changed = false;
+                for ( int i = 0; i < mJobs.size(); ++i )
+                {
+                        if ( mJobs[i].doPrint != enabled )
+                        {
+                                mJobs[i].doPrint = enabled;
+                                changed = true;
+                        }
+                }
+                if ( changed )
+                {
+                        emit dataChanged( index( 0, PRINT_COLUMN ),
+                                          index( mJobs.size() - 1, PRINT_COLUMN ),
+                                          { Qt::CheckStateRole } );
+                }
+        }
+
+
         int FillJobModel::rowCount( const QModelIndex& parent ) const
         {
                 return parent.isValid() ? 0 : mJobs.size();
@@ -265,8 +289,7 @@ namespace glabels
 
                 if ( col == QUANTITY_COLUMN && role == Qt::EditRole )
                 {
-                        int q = value.toInt();
-                        job.quantity = ( q < 1 ) ? 1 : q;
+                        job.quantity = normalizedQuantity( value );
                         emit dataChanged( index, index, { role } );
                         return true;
                 }

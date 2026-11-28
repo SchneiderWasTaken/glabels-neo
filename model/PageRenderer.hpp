@@ -28,6 +28,7 @@
 #include "merge/Merge.hpp"
 #include "merge/Record.hpp"
 
+#include <QMap>
 #include <QPainter>
 #include <QPrinter>
 #include <QRect>
@@ -76,6 +77,26 @@ namespace glabels::model
                 void printPage( QPainter* painter ) const;
                 void printPage( QPainter* painter, int iPage ) const;
 
+                ///
+                /// Runtime-only start values for user variables, used by the
+                /// print-time "Continue numbering from the last job" option.
+                /// Empty (the default) = every variable starts from its own
+                /// initial value.  Applied to the render copy of the model's
+                /// variables, so the model itself -- and anything saved from
+                /// it -- is never modified.
+                ///
+                void setVariableStartValues( const QMap<QString,QString>& startValues );
+                const QMap<QString,QString>& variableStartValues() const;
+
+                ///
+                /// The value each user variable holds after the entire current
+                /// job, computed by walking the job with the same user-variable
+                /// bookkeeping the print paths use (per item / copy / page).
+                /// Honours setVariableStartValues().  This is the model-level
+                /// "where the next job continues from" primitive.
+                ///
+                QMap<QString,QString> simulatedVariableEndValues() const;
+
 
                 /////////////////////////////////
                 // Signals
@@ -96,6 +117,7 @@ namespace glabels::model
                 /////////////////////////////////
         private:
                 void updateNPages();
+                void applyVariableStartValues( Variables& variables ) const;
                 void printSimplePage( QPainter* painter, int iPage ) const;
                 void printCollatedMergePage( QPainter* painter, int iPage ) const;
                 void printUnCollatedMergePage( QPainter* painter, int iPage ) const;
@@ -133,6 +155,8 @@ namespace glabels::model
                 bool              mPrintReverse{ false };
 
                 QVector<Point>    mOrigins;
+
+                QMap<QString,QString> mVariableStartValues;
         };
 
 }

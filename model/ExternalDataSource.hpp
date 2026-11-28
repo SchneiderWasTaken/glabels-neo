@@ -30,13 +30,14 @@ namespace glabels::model
 {
 
         ///
-        /// Kind of live external data source linked to a project.
+        /// Kind of external data source linked to a project.
         ///
         enum class ExternalSourceKind
         {
                 None,
                 Redash,
-                GoogleSheets
+                GoogleSheets,
+                File
         };
 
 
@@ -112,13 +113,17 @@ namespace glabels::model
                 int                   maxAgeSeconds{ 0 };
                 QMap<QString,QString> parameters;
 
-                // Google Sheets fields
+                // Google Sheets (and Excel sheetName) fields
                 QString               spreadsheetId;
                 QString               sheetName;
                 QString               sheetGid;
                 QString               cellRange;
                 GoogleAuthMode        googleAuthMode{ GoogleAuthMode::OAuth };
                 bool                  hasHeaderRow{ true };
+
+                // File fields (CSV, TSV, Excel)
+                QString               filePath;
+                QString               fileFormat;
 
                 // Common display & sync options
                 QString               displayName;
@@ -146,6 +151,8 @@ namespace glabels::model
 
                 static QString googleAuthModeToString( GoogleAuthMode mode );
                 static GoogleAuthMode googleAuthModeFromString( const QString& value );
+
+                static QString detectFileFormat( const QString& filePath );
 
                 static QString normalizeServerUrl( const QString& rawUrl );
                 static bool isAllowedServerUrl( const QString& url );

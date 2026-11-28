@@ -38,6 +38,8 @@ private slots:
         void mainWindowCommandMapCoverage();
         void mainWindowTabPageSyncAndSelection();
         void fillViewRibbonHostedVsStandalone();
+        void deployTabFollowsPreference();
+        void variablesDialogFromLabelTab();
 };
 
 

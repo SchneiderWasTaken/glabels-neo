@@ -37,6 +37,7 @@
 
 #include <QByteArray>
 #include <QImage>
+#include <QMap>
 #include <QString>
 
 
@@ -57,10 +58,15 @@ namespace glabels
                 /// Print the model.  Auto-detects Zebra printers and routes
                 /// through ZPL; falls back to QPrinter for non-Zebra.
                 /// Returns true if the print was sent.
+                /// `variableStartValues` carries the runtime-only "Continue
+                /// numbering" start values so the ZPL path prints the same
+                /// counter values as the sheet preview.
                 static bool print( const model::Model* model,
-                                   const QString& printerName,
-                                   int copies = 1,
-                                   bool showPreview = true );
+                                    const QString& printerName,
+                                    int copies = 1,
+                                    bool showPreview = true,
+                                    const QMap<QString,QString>& variableStartValues
+                                            = QMap<QString,QString>() );
 
 
                 /// ---- Detection ----
@@ -82,8 +88,12 @@ namespace glabels
                 /// ---- Low-level rendering (public for testing) ----
 
                 static QByteArray renderZpl( const model::Model* model,
-                                            int dpi, int copies );
-                static QImage renderPreview( const model::Model* model, int dpi );
+                                            int dpi, int copies,
+                                            const QMap<QString,QString>& variableStartValues
+                                                    = QMap<QString,QString>() );
+                static QImage renderPreview( const model::Model* model, int dpi,
+                                            const QMap<QString,QString>& variableStartValues
+                                                    = QMap<QString,QString>() );
 
 
         private:
@@ -93,11 +103,13 @@ namespace glabels
                                      const QString& host, int port );
                 static bool sendViaQPrinter( const model::Model* model,
                                              const QString& printerName,
-                                             int copies );
+                                             int copies,
+                                             const QMap<QString,QString>& variableStartValues );
 
                 static bool previewDialog( const model::Model* model,
                                            const PrinterProfile& profile,
-                                           int copies );
+                                           int copies,
+                                           const QMap<QString,QString>& variableStartValues );
         };
 
 

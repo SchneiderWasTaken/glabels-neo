@@ -22,6 +22,7 @@
 #include "VariablesView.hpp"
 
 #include "EditVariableDialog.hpp"
+#include "UndoRedoModel.hpp"
 
 #include <QColor>
 #include <QDebug>
@@ -83,7 +84,7 @@ namespace glabels
                         gb->setProperty( "role", QStringLiteral( "card" ) );
                 }
 
-                // Add/Edit/Delete live on Data > Variables ribbon; keep wired
+                // Add/Edit/Delete are shown when hosted in the Variables dialog (setDialogHosted)
                 addButton->hide();
                 editButton->hide();
                 deleteButton->hide();
@@ -125,6 +126,10 @@ namespace glabels
         ///
         void VariablesView::setModel( model::Model* model, UndoRedoModel* undoRedoModel )
         {
+                if ( mModel )
+                {
+                        disconnect( mModel, nullptr, this, nullptr );
+                }
                 mModel = model;
                 mUndoRedoModel = undoRedoModel;
 
@@ -132,6 +137,19 @@ namespace glabels
                 loadTable();
 
                 connect( mModel, SIGNAL(variablesChanged()), this, SLOT(onVariablesChanged()) );
+        }
+
+
+        void VariablesView::setDialogHosted( bool hosted )
+        {
+                titleLabel->setVisible( !hosted );
+                addButton->setVisible( hosted );
+                editButton->setVisible( hosted );
+                deleteButton->setVisible( hosted );
+                if ( auto* gl = qobject_cast<QGridLayout*>( layout() ) )
+                {
+                        gl->setContentsMargins( hosted ? QMargins( 0, 0, 0, 0 ) : QMargins( 24, 20, 24, 20 ) );
+                }
         }
 
 
@@ -161,6 +179,10 @@ namespace glabels
 
                 if ( dialog.exec() == QDialog::Accepted )
                 {
+                        if ( mUndoRedoModel )
+                        {
+                                mUndoRedoModel->checkpoint( tr("Add variable") );
+                        }
                         mModel->variables().addVariable( dialog.variable() );
                         selectVariable( dialog.variable().name() );
                 }
@@ -189,6 +211,10 @@ namespace glabels
 
                         if ( dialog.exec() == QDialog::Accepted )
                         {
+                                if ( mUndoRedoModel )
+                                {
+                                        mUndoRedoModel->checkpoint( tr("Edit variable") );
+                                }
                                 mModel->variables().replaceVariable( name, dialog.variable() );
                                 selectVariable( dialog.variable().name() );
                         }
@@ -208,6 +234,10 @@ namespace glabels
                 int iRow = table->selectedItems()[0]->row();
 
                 QString name = table->item( iRow, I_COL_NAME )->text();
+                if ( mUndoRedoModel )
+                {
+                        mUndoRedoModel->checkpoint( tr("Delete variable") );
+                }
                 mModel->variables().deleteVariable( name );
         }
 

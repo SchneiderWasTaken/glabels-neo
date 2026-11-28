@@ -21,6 +21,7 @@
 
 #include "ExternalDataSource.hpp"
 
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QUrl>
 #include <QUrlQuery>
@@ -49,6 +50,9 @@ namespace glabels::model
                         static const QRegularExpression idRx( QStringLiteral( "^[A-Za-z0-9_-]+$" ) );
                         return idRx.match( spreadsheetId.trimmed() ).hasMatch();
                 }
+
+                case ExternalSourceKind::File:
+                        return !filePath.trimmed().isEmpty();
 
                 case ExternalSourceKind::None:
                 default:
@@ -112,6 +116,19 @@ namespace glabels::model
                         }
                         return out;
                 }
+                if ( kind == ExternalSourceKind::File )
+                {
+                        const QString name = !displayName.trimmed().isEmpty()
+                                ? displayName.trimmed()
+                                : QFileInfo( filePath.trimmed() ).fileName();
+                        const QString shown = name.isEmpty() ? filePath.trimmed() : name;
+                        QString out = QStringLiteral( "File: %1" ).arg( shown );
+                        if ( !sheetName.trimmed().isEmpty() )
+                        {
+                                out += QStringLiteral( " (%1)" ).arg( sheetName.trimmed() );
+                        }
+                        return out;
+                }
                 return {};
         }
 
@@ -124,6 +141,8 @@ namespace glabels::model
                         return QStringLiteral( "redash" );
                 case ExternalSourceKind::GoogleSheets:
                         return QStringLiteral( "google_sheets" );
+                case ExternalSourceKind::File:
+                        return QStringLiteral( "file" );
                 case ExternalSourceKind::None:
                 default:
                         return QStringLiteral( "none" );
@@ -141,6 +160,10 @@ namespace glabels::model
                 if ( lower == QStringLiteral( "google_sheets" ) )
                 {
                         return ExternalSourceKind::GoogleSheets;
+                }
+                if ( lower == QStringLiteral( "file" ) )
+                {
+                        return ExternalSourceKind::File;
                 }
                 return ExternalSourceKind::None;
         }
@@ -179,6 +202,21 @@ namespace glabels::model
                         return GoogleAuthMode::PublicLink;
                 }
                 return GoogleAuthMode::OAuth;
+        }
+
+
+        QString ExternalDataSource::detectFileFormat( const QString& filePath )
+        {
+                const QString suffix = QFileInfo( filePath.trimmed() ).suffix().toLower();
+                if ( suffix == QStringLiteral( "xlsx" ) )
+                {
+                        return QStringLiteral( "xlsx" );
+                }
+                if ( suffix == QStringLiteral( "tsv" ) || suffix == QStringLiteral( "tab" ) )
+                {
+                        return QStringLiteral( "tsv" );
+                }
+                return QStringLiteral( "csv" );
         }
 
 

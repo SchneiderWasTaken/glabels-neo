@@ -414,6 +414,21 @@ namespace glabels::model
         }
 
 
+        bool
+        ModelBarcodeObject::isDataValidFor( const merge::Record& record, const Variables& variables ) const
+        {
+                std::unique_ptr<glbarcode::Barcode> bc( glbarcode::Factory::createBarcode( mBcStyle.fullId().toStdString() ) );
+                if ( !bc )
+                {
+                        return true;   // cannot tell
+                }
+                bc->setChecksum( mBcChecksumFlag );
+                bc->setShowText( mBcTextFlag );
+                bc->build( mBcData.expand( record, variables ).toStdString(), mW.pt(), mH.pt() );
+                return bc->isDataValid();
+        }
+
+
         ///
         /// Draw barcode in final printout or preview
         ///

@@ -27,15 +27,19 @@
 #include "model/ExternalDataSource.hpp"
 #include "model/Model.hpp"
 
+#include <QFont>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QRect>
 #include <QStackedWidget>
 #include <QWidget>
 
 class QCheckBox;
+class QEvent;
 class QVBoxLayout;
 class QScrollArea;
+class QTabBar;
 class QTimer;
 class QToolButton;
 
@@ -44,6 +48,41 @@ namespace glabels::ribbon
 {
 
         class RibbonDropButton;
+
+        ///
+        /// Layout of one column card in the Content panel's Data tab: where the column
+        /// name, the sample value and the status ("On label", "Not on label",
+        /// "Fills ${price}", "Quantity"...) are drawn at a given card width.
+        ///
+        /// A pure function of the inputs, so unit tests can pin the anti-clipping rules:
+        /// the status keeps its full text when it fits, moves to a small pill on the
+        /// sample line when the top line is tight, and is only ever elided with an
+        /// ellipsis -- never cut mid-word.  Long names elide.
+        ///
+        struct ColumnCardLayout
+        {
+                bool    statusOnSecondLine{ false };   // status moved to a pill under the name
+                bool    drawPill{ false };             // paint a rounded pill behind the status
+                QRect   nameRect;
+                QString nameText;                      // the full name, or ends with an ellipsis
+                QRect   sampleRect;
+                QString sampleText;                   // the sample, or ends with an ellipsis
+                QRect   statusRect;
+                QString statusText;                    // the full status, or ends with an ellipsis
+        };
+
+        ///
+        /// Compute the card layout for a card `width` device-independent pixels wide.
+        /// When name and status cannot share the top line, the status becomes a small
+        /// pill on the sample line instead of being truncated.
+        ///
+        ColumnCardLayout layoutColumnCard( int            width,
+                                           const QString& name,
+                                           const QString& sample,
+                                           const QString& useText,
+                                           const QFont&   nameFont,
+                                           const QFont&   statusFont,
+                                           const QFont&   sampleFont );
 
         ///
         /// Right-hand 300px Content panel (SPEC 6.5).
@@ -81,7 +120,7 @@ namespace glabels::ribbon
                 /// Source name and sync status from the Fill view (Data section header).
                 void setSourceStatus( const QString& title, const QString& status, bool isError, bool isBusy );
 
-                /// Scroll the Data section into view.
+                /// Show the Data tab (columns, mapping) instead of the Object tab.
                 void revealDataSection();
 
                 /// MIME type of a dragged data column (payload: the column name, UTF-8).
@@ -89,6 +128,9 @@ namespace glabels::ribbon
 
                 /// Passed to columnChosen() when the person picks "Leave blank".
                 static QString blankColumnToken();
+
+                /// Passed to columnChosen() when the person resets a field to automatic matching.
+                static QString resetColumnToken();
 
         signals:
                 /// Emitted when user double-clicks a field or variable chip row.
@@ -103,6 +145,21 @@ namespace glabels::ribbon
                 /// The person chose the column that fills a label field (blankColumnToken() = leave blank).
                 void columnChosen( const QString& field, const QString& column );
 
+                /// Put a column on the label as a new text object (right-click menu).
+                void columnAddRequested( const QString& field );
+
+                /// Bring rows in from a CSV (false) or Excel (true) file.
+                void importFileRequested( bool excel );
+
+                /// Unlink the data source.
+                void disconnectSourceRequested();
+
+                /// Open the Variables page (Data > Variables) to add or edit variables.
+                void manageVariablesRequested();
+
+                /// Go to the Fill page: choose rows, set quantities, print.
+                void rowsAndPrintRequested();
+
                 /// "Show row data on the label" toggled.
                 void showRowDataToggled( bool on );
 
@@ -111,6 +168,7 @@ namespace glabels::ribbon
 
         protected:
                 void paintEvent( QPaintEvent* event ) override;
+                bool eventFilter( QObject* watched, QEvent* event ) override;
 
         private slots:
                 void refreshFieldsAndVariables();
@@ -122,7 +180,10 @@ namespace glabels::ribbon
                 void syncFieldButtons();
                 void buildDataSection( QWidget* parent, QVBoxLayout* into );
                 void stepPreviewRow( int delta );
+                void showTab( int index );
+                void updateTabBadge( int nNeedingColumn );
                 void updateRowNav();
+                void fitScrollBody();
 
                 model::Model*   mModel{ nullptr };
                 SelectionKind   mSelectionKind{ SelectionKind::None };
@@ -151,6 +212,10 @@ namespace glabels::ribbon
 
                 // Data section: the linked source, its columns, and the fields that still need one
                 QScrollArea*    mScroll{ nullptr };
+                QTabBar*        mTabBar{ nullptr };
+                QWidget*        mObjectTab{ nullptr };
+                bool            mHadSource{ false };
+                bool            mAutoRowPreviewDone{ false };
                 QWidget*        mDataSection{ nullptr };
                 QLabel*         mDataCaption{ nullptr };
                 QWidget*        mDataEmptyBox{ nullptr };
@@ -159,6 +224,7 @@ namespace glabels::ribbon
                 QLabel*         mDataStatusLabel{ nullptr };
                 QPushButton*    mDataRefreshBtn{ nullptr };
                 QPushButton*    mDataChangeBtn{ nullptr };
+                QPushButton*    mDataDisconnectBtn{ nullptr };
                 QWidget*        mRowNavBox{ nullptr };
                 QCheckBox*      mShowRowCheck{ nullptr };
                 QToolButton*    mRowPrevBtn{ nullptr };
@@ -168,6 +234,10 @@ namespace glabels::ribbon
                 QWidget*        mColumnsHost{ nullptr };
                 QLabel*         mNeedsHeader{ nullptr };
                 QWidget*        mNeedsHost{ nullptr };
+                QToolButton*    mMappedToggle{ nullptr };
+                QWidget*        mMappedHost{ nullptr };
+                bool            mMappedOpen{ false };
+                QPushButton*    mRowsPrintBtn{ nullptr };
                 QTimer*         mDataTimer{ nullptr };
 
                 QString         mSourceTitle;

@@ -198,7 +198,9 @@ namespace glabels
                         return true;
                 }
 
+                window->prepareForSave();
                 model::XmlLabelCreator::writeFile( window->model(), window->model()->fileName() );
+                window->finishSave();
                 model::Settings::addToRecentFileList( window->model()->fileName() );
 
                 // Save CWD
@@ -253,7 +255,9 @@ namespace glabels
                                 }
                         }
 
+                        window->prepareForSave();
                         model::XmlLabelCreator::writeFile( window->model(), fileName );
+                        window->finishSave();
                         model::Settings::addToRecentFileList( window->model()->fileName() );
 
                         // Save CWD

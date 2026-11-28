@@ -291,6 +291,15 @@ namespace glabels
                 void installFillMerge();
                 void restoreMerge();
 
+        public:
+                /// The Fill merge stands in for the label's own merge while this page is open.  Saving must write the
+                /// label's real merge, so the window calls these around a save: the real one is put back, then the Fill
+                /// merge returns.
+                void suspendMergeForSave();
+                void resumeMergeAfterSave();
+
+        private:
+
                 void applyNumberingOverrides();
                 void updateNumberingCaption();
 
@@ -379,6 +388,7 @@ namespace glabels
                 merge::Merge*            mSavedMerge{ nullptr };
                 bool                     mBlocked{ false };
                 bool                     mInstalled{ false };
+                bool                     mResumeAfterSave{ false };
                 bool                     mRibbonHosted{ false };
         };
 

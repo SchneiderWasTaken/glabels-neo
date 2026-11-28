@@ -149,7 +149,7 @@ namespace glabels
 
                 titleLabel->setText( tr("Fill") );
                 startPositionSpin->setToolTip( tr( "The first label on the sheet to print on. It moves past the labels just printed on a sheet printer; "
-                                                  "set it back to 1 for a fresh sheet. PDF output always starts at 1." ) );
+                                                  "set it back to 1 for a fresh sheet. PDF files and virtual printers do not move it." ) );
                 titleLabel->setProperty( "role", QStringLiteral( "pageTitle" ) );
                 productLabel->setProperty( "role", QStringLiteral( "caption" ) );
                 productLabel->setWordWrap( false );
@@ -829,9 +829,23 @@ namespace glabels
                                 if ( errorOut ) *errorOut = tr( "File not found: %1" ).arg( path );
                                 return rows;
                         }
-                        const QChar delimiter = ( fmt == QStringLiteral( "tsv" ) )
+                        QChar delimiter = ( fmt == QStringLiteral( "tsv" ) )
                                 ? QLatin1Char( '\t' )
                                 : QLatin1Char( ',' );
+                        if ( fmt != QStringLiteral( "tsv" ) )
+                        {
+                                // CSV from a spreadsheet in many countries uses ';' (or '|'): pick the separator the header line uses most
+                                const QByteArray head = file.peek( 4096 ).split( '\n' ).value( 0 );
+                                const int commas = head.count( ',' ), semicolons = head.count( ';' ), pipes = head.count( '|' );
+                                if ( semicolons > commas && semicolons >= pipes )
+                                {
+                                        delimiter = QLatin1Char( ';' );
+                                }
+                                else if ( pipes > commas && pipes > semicolons )
+                                {
+                                        delimiter = QLatin1Char( '|' );
+                                }
+                        }
                         QStringList header;
                         bool first = true;
                         QTextStream in( &file );
@@ -867,6 +881,17 @@ namespace glabels
                 {
                         installFillMerge();
                         seedRowsFromLegacyMerge();
+
+                        // A label with no fields prints the same on every label: start with one row that fills a sheet, so
+                        // Print works at once (the old Print page did this); change Qty or Start at position for less
+                        if ( mRibbonHosted && mJobsModel.rowCount() == 0 && mJobsModel.fieldNames().isEmpty()
+                             && !mModel->externalDataSource().isValid() && mModel->frame() )
+                        {
+                                FillJob job;
+                                job.quantity = qMax( 1, mModel->frame()->nLabels() );
+                                job.doPrint  = true;
+                                mJobsModel.setJobs( QList<FillJob>{ job } );
+                        }
                         onFormChanged();
                 }
         }
@@ -1117,7 +1142,7 @@ namespace glabels
                 if ( pagePrintButton )
                 {
                         pagePrintButton->setEnabled( canPrint );
-                        const int nLabels = mJobsModel.checkedQuantity();
+                        const int nLabels = mJobsModel.checkedQuantity() * ( copiesSpin ? copiesSpin->value() : 1 );
                         pagePrintButton->setText( nLabels == 0 ? tr( "Print" )
                                                   : ( nLabels == 1 ? tr( "Print 1 label" ) : tr( "Print %1 labels" ).arg( nLabels ) ) );
                 }
@@ -1340,6 +1365,7 @@ namespace glabels
                         }
                         hash.addData( QByteArrayView( "\x1e", 1 ) );
                 }
+                hash.addData( QByteArray::number( copiesSpin ? copiesSpin->value() : 1 ) );
                 // Continued numbering means the same rows print different numbers
                 const QMap<QString,QString> starts = numberingStartValues();
                 for ( auto it = starts.constBegin(); it != starts.constEnd(); ++it )
@@ -1910,7 +1936,7 @@ namespace glabels
                 if ( mLastPrintAt.isValid() && mJobsModel.checkedQuantity() > 0 && mLastPrintSignature == printSignature() )
                 {
                         problems.append( tr( "These same %1 labels were already printed at %2." )
-                                                 .arg( mJobsModel.checkedQuantity() )
+                                                 .arg( mJobsModel.checkedQuantity() * ( copiesSpin ? copiesSpin->value() : 1 ) )
                                                  .arg( mLastPrintAt.toString( QStringLiteral( "HH:mm" ) ) ) );
                 }
 
@@ -1979,8 +2005,7 @@ namespace glabels
                         QPrinter printer( QPrinter::HighResolution );
                         printer.setColorMode( QPrinter::Color );
                         QString fileName = QFileDialog::getSaveFileName( this, tr("Print to file (PDF)"),
-                              defaultPdf(), tr("PDF files (*.pdf);;All files (*)"), nullptr,
-                              QFileDialog::DontConfirmOverwrite );
+                              defaultPdf(), tr("PDF files (*.pdf);;All files (*)"), nullptr );   // asks before replacing a file
                         if ( !fileName.isEmpty() )
                         {
                                 printer.setOutputFileName( fileName );
@@ -2018,8 +2043,13 @@ namespace glabels
                 printer.setColorMode( QPrinter::Color );
 
                 QPrintDialog printDialog( &printer, this );
-                printDialog.setOption( QAbstractPrintDialog::PrintToFile, true );
-                printDialog.setOption( QAbstractPrintDialog::PrintShowPageSize, true );
+                printDialog.setOption( QAbstractPrintDialog::PrintToFile,        true );
+                // Options this page ignores (it prints the ticked rows, with its own copies and collation) are not offered
+                printDialog.setOption( QAbstractPrintDialog::PrintSelection,     false );
+                printDialog.setOption( QAbstractPrintDialog::PrintPageRange,     false );
+                printDialog.setOption( QAbstractPrintDialog::PrintShowPageSize,  true );
+                printDialog.setOption( QAbstractPrintDialog::PrintCollateCopies, false );
+                printDialog.setOption( QAbstractPrintDialog::PrintCurrentPage,   false );
 
                 if ( printDialog.exec() == QDialog::Accepted )
                 {
@@ -2258,7 +2288,13 @@ namespace glabels
                 {
                         mSavedMerge = current->clone();
                 }
+                // Swapping the merge in is bookkeeping, not an edit: opening the page must not mark the label modified
+                const bool wasModified = mModel->isModified();
                 mModel->setMerge( new FillMerge() );
+                if ( !wasModified )
+                {
+                        mModel->clearModified();
+                }
                 mInstalled = true;
         }
 
@@ -2276,10 +2312,33 @@ namespace glabels
                 }
                 if ( mSavedMerge )
                 {
+                        const bool wasModified = mModel->isModified();
                         mModel->setMerge( mSavedMerge );
+                        if ( !wasModified )
+                        {
+                                mModel->clearModified();
+                        }
                         mSavedMerge = nullptr;
                 }
                 mInstalled = false;
+        }
+
+
+        void FillView::suspendMergeForSave()
+        {
+                mResumeAfterSave = mInstalled;
+                restoreMerge();
+        }
+
+
+        void FillView::resumeMergeAfterSave()
+        {
+                if ( mResumeAfterSave )
+                {
+                        mResumeAfterSave = false;
+                        installFillMerge();
+                        onFormChanged();
+                }
         }
 
 

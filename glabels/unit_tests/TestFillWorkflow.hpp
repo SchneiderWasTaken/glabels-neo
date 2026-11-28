@@ -44,6 +44,8 @@ private slots:
         void fillContinueNumberingFromLastJob();
         void fillContinueNumberingSavedXmlUnchanged();
         void fullScreenPreviewOpensALargeWindowOverTheSamePages();
+        void openingThePrintPageDoesNotModifyTheLabelAndSavingKeepsItsMerge();
+        void aLabelWithoutFieldsStartsWithAFullSheetRow();
 };
 
 

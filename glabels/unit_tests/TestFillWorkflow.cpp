@@ -787,3 +787,67 @@ void TestFillWorkflow::fullScreenPreviewOpensALargeWindowOverTheSamePages()
         QVERIFY( size.width() >= 600 && size.height() >= 400 );
 }
 
+
+
+void TestFillWorkflow::openingThePrintPageDoesNotModifyTheLabelAndSavingKeepsItsMerge()
+{
+        model::Model model;
+        const auto& templates = model::Db::templates();
+        if ( templates.isEmpty() )
+        {
+                QSKIP( "No templates available in this build." );
+        }
+        model.setTmplate( templates.first() );
+        model.clearModified();
+        const QString mergeIdBefore = model.merge()->id();
+
+        FillView fv;
+        fv.setRibbonHosted( true );
+        fv.setModel( &model );
+        fv.resize( 900, 700 );
+        fv.show();   // the page takes the label's merge over while it is open
+        QCoreApplication::processEvents();
+
+        // Opening the page is not an edit
+        QVERIFY( !model.isModified() );
+
+        // Saving writes the label's own merge, not the page's stand-in
+        QVERIFY( model.merge()->id() != mergeIdBefore );   // the stand-in is installed while shown
+        fv.suspendMergeForSave();
+        QCOMPARE( model.merge()->id(), mergeIdBefore );
+        fv.resumeMergeAfterSave();
+        QVERIFY( model.merge()->id() != mergeIdBefore );
+        QVERIFY( !model.isModified() );
+
+        // Leaving the page puts the label's merge back, still without marking it modified
+        fv.hide();
+        QCOMPARE( model.merge()->id(), mergeIdBefore );
+        QVERIFY( !model.isModified() );
+}
+
+
+void TestFillWorkflow::aLabelWithoutFieldsStartsWithAFullSheetRow()
+{
+        model::Model model;
+        const auto& templates = model::Db::templates();
+        if ( templates.isEmpty() )
+        {
+                QSKIP( "No templates available in this build." );
+        }
+        model.setTmplate( templates.first() );   // no objects, so no fields
+
+        FillView fv;
+        fv.setRibbonHosted( true );
+        fv.setModel( &model );
+        fv.resize( 900, 700 );
+        fv.show();
+        QCoreApplication::processEvents();
+
+        // One row that fills a sheet: Print works at once, as it did on the old Print page
+        QCOMPARE( fv.fillRowCount(), 1 );
+        QCOMPARE( fv.jobsTable->model()->rowCount(), 1 );
+        QVERIFY( fv.printButton->isEnabled() );
+        auto* jobs = qobject_cast<FillJobModel*>( fv.jobsTable->model() );
+        QVERIFY( jobs );
+        QCOMPARE( jobs->checkedQuantity(), model.frame()->nLabels() );
+}

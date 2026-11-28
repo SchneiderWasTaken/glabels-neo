@@ -3286,6 +3286,24 @@ namespace glabels
         }
 
 
+        void MainWindow::prepareForSave()
+        {
+                if ( mFillView )
+                {
+                        mFillView->suspendMergeForSave();
+                }
+        }
+
+
+        void MainWindow::finishSave()
+        {
+                if ( mFillView )
+                {
+                        mFillView->resumeMergeAfterSave();
+                }
+        }
+
+
         void MainWindow::viewContentPanel( bool state )
         {
                 if ( mContentPanel )

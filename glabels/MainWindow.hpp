@@ -259,6 +259,12 @@ namespace glabels
 
                 bool isOkToClose();
 
+        public:
+                /// Around writing the label to a file: the page that stands in for the label's merge steps aside
+                void prepareForSave();
+                void finishSave();
+        private:
+
 
                 /////////////////////////////////////
                 // Private Data

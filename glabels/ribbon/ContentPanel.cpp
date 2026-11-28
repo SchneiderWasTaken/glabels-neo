@@ -915,7 +915,7 @@ namespace glabels::ribbon
                 mFieldsSection->hide();
                 objLayout->addWidget( mFieldsSection );
 
-                // Variables section: counters and fixed values, edited on Data > Variables
+                // Variables section: counters and fixed values, edited in the Variables dialog
                 mVariablesSection = new FitWidthWidget( theme::Metrics::contentPanel - 13, inner );
                 auto* vSecLayout = new QVBoxLayout( mVariablesSection );
                 vSecLayout->setContentsMargins( 0, 0, 0, 0 );
@@ -925,7 +925,7 @@ namespace glabels::ribbon
                 manageLink->setTextFormat( Qt::RichText );
                 manageLink->setText( tr( "<a href=\"#\">Manage...</a>" ) );
                 manageLink->setCursor( Qt::PointingHandCursor );
-                manageLink->setToolTip( tr( "Add or edit variables (Data > Variables)" ) );
+                manageLink->setToolTip( tr( "Add or edit variables (counters and fixed values)" ) );
                 connect( manageLink, &QLabel::linkActivated, this, &ContentPanel::manageVariablesRequested );
 
                 mVariablesListHost = new FitWidthWidget( theme::Metrics::contentPanel - 13, mVariablesSection );
@@ -1224,7 +1224,7 @@ namespace glabels::ribbon
                 el->setContentsMargins( 0, 0, 0, 0 );
                 el->setSpacing( 8 );
                 auto* emptyCaption = new QLabel(
-                        tr( "Fill labels from a Google Sheet or a Redash query. Its columns appear here: drag one onto the label to place it. Have a file instead? Bring its rows in from CSV or Excel." ),
+                        tr( "Fill labels from a Google Sheet, a Redash query or a CSV / Excel file. Its columns appear here: drag one onto the label to place it." ),
                         mDataEmptyBox );
                 emptyCaption->setWordWrap( true );
                 emptyCaption->setProperty( "role", QStringLiteral( "caption" ) );
@@ -1347,7 +1347,7 @@ namespace glabels::ribbon
                 mRowsPrintBtn = new QPushButton( tr( "Rows and print →" ), body );
                 mRowsPrintBtn->setProperty( "elides", true );
                 mRowsPrintBtn->setMaximumWidth( 255 );   // bounded for bigger fonts
-                mRowsPrintBtn->setToolTip( tr( "Choose rows, set quantities and print (Data > Fill)" ) );
+                mRowsPrintBtn->setToolTip( tr( "Choose rows, set quantities and print (the Print tab)" ) );
                 bl->addWidget( mRowsPrintBtn );
                 connect( mRowsPrintBtn, &QPushButton::clicked, this, &ContentPanel::rowsAndPrintRequested );
 

@@ -25,6 +25,7 @@
 
 #include "FillJobModel.hpp"
 #include "FillMerge.hpp"
+#include "PrintHistory.hpp"
 
 #include "datasource/GoogleSheetsClient.hpp"
 #include "datasource/RedashClient.hpp"
@@ -99,6 +100,11 @@ namespace glabels
                 QToolButton* linkGoogleSheetsButton{ nullptr };
                 QToolButton* refreshExternalSourceButton{ nullptr };
 
+                // "Print history..." footer button (standalone kiosk).  The ribbon-hosted
+                // designer has its own button in the Data > Fill > Output group; both open the
+                // same dialog through onPrintHistoryClicked().
+                QPushButton* printHistoryButton{ nullptr };
+
                 // Check / uncheck the Print flag on every fill job.  These act on
                 // ALL rows, including rows hidden by the row filter: a hidden,
                 // checked row still prints.
@@ -120,8 +126,15 @@ namespace glabels
                 QByteArray printSignature() const;
 
                 /// A job was sent to a printer: remember it and, on sheet labels, move Start at position
-                /// past the labels just used.
-                void notePrinted( int nLabels, bool onSheets );
+                /// past the labels just used.  When `kind`/`printerName` are given, the job is
+                /// also added to the local print history.
+                void notePrinted( int nLabels, bool onSheets,
+                                  PrintHistory::DestinationKind kind = PrintHistory::DestinationKind::None,
+                                  const QString& printerName = QString() );
+
+                /// Replace the current fill rows with a past job's rows (for reprint), all
+                /// Print-checked.  Does not print anything.
+                void loadJobRows( const QList<PrintHistory::Row>& rows );
 
                 void openExternalSourceDialog(
                         model::ExternalSourceKind preferredKind = model::ExternalSourceKind::Redash );
@@ -145,6 +158,9 @@ namespace glabels
 
                 /// The strip asking for column choices was clicked: show the Data panel.
                 void mapColumnsRequested();
+
+                /// A past job's rows were loaded for reprint: switch to the Fill page.
+                void reprintLoaded();
 
 
                 /////////////////////////////////
@@ -172,6 +188,7 @@ namespace glabels
                 void onPrintButtonClicked();
                 void onSystemDialogButtonClicked();
                 void onZplButtonClicked();
+                void onPrintHistoryClicked();
 
                 void onLinkExternalSourceClicked();
                 void onLinkGoogleSheetsClicked();

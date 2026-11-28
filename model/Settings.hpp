@@ -138,6 +138,9 @@ namespace glabels::model
                 // --- end snapping & guides ---
 
                 // --- external data sources ---
+                static bool keepPrintHistory();
+                static void setKeepPrintHistory( bool enabled );
+
                 static QStringList recentRedashServers();
                 static void addRecentRedashServer( const QString& serverUrl );
                 static QString googleAccountEmail();

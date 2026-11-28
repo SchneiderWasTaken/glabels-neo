@@ -616,6 +616,26 @@ namespace glabels::model
         // --- end snapping & guides ---
 
 
+        // --- print history ---
+        bool Settings::keepPrintHistory()
+        {
+                mInstance->beginGroup( "PrintHistory" );
+                const bool value = mInstance->value( "keep", true ).toBool();
+                mInstance->endGroup();
+                return value;
+        }
+
+
+        void Settings::setKeepPrintHistory( bool enabled )
+        {
+                mInstance->beginGroup( "PrintHistory" );
+                mInstance->setValue( "keep", enabled );
+                mInstance->endGroup();
+                emit mInstance->changed();
+        }
+        // --- end print history ---
+
+
         // --- external data sources ---
         QStringList Settings::recentRedashServers()
         {

@@ -1433,6 +1433,12 @@ namespace glabels
                 connect( mFillSystemDialogRibbonBtn, &QAbstractButton::clicked, mFillView->systemDialogButton, &QAbstractButton::click );
                 mDataFillOutputGroup->addWidget( mFillSystemDialogRibbonBtn );
 
+                auto* fillHistory = new Btn( Btn::Size::Large, Btn::Variant::Standard, mDataFillOutputGroup );
+                fillHistory->setText( tr( "Print history..." ) );
+                fillHistory->setIconName( QStringLiteral( "clock" ) );
+                connect( fillHistory, &QAbstractButton::clicked, mFillView->printHistoryButton, &QAbstractButton::click );
+                mDataFillOutputGroup->addWidget( fillHistory );
+
                 connect( mFillView, &FillView::printAvailabilityChanged, this, [this]( bool canPrint )
                 {
                         if ( mFillPrintRibbonBtn )        mFillPrintRibbonBtn->setEnabled( canPrint );
@@ -3394,6 +3400,11 @@ namespace glabels
                         viewContentPanelAction->setChecked( true );
                         switchToPage( ribbon::PageId::Editor, true );
                         mContentPanel->revealDataSection();
+                } );
+
+                connect( mFillView, &FillView::reprintLoaded, this, [this]()
+                {
+                        fileShowFillPageAction->trigger();
                 } );
         }
 

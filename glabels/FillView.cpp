@@ -22,6 +22,7 @@
 
 #include "FillView.hpp"
 
+#include "PrintHistoryDialog.hpp"
 #include "PrinterMonitor.hpp"
 #include "ZplRenderer.hpp"
 
@@ -351,7 +352,11 @@ namespace glabels
                 footerRow->addWidget( printButton, 0, Qt::AlignVCenter );
                 footerRow->addWidget( zplButton, 0, Qt::AlignVCenter );
                 footerRow->addWidget( systemDialogButton, 0, Qt::AlignVCenter );
+                printHistoryButton = new QPushButton( tr( "Print history..." ), this );
+                footerRow->addWidget( printHistoryButton, 0, Qt::AlignVCenter );
                 mainCol->addLayout( footerRow );
+
+                connect( printHistoryButton, &QPushButton::clicked, this, &FillView::onPrintHistoryClicked );
 
                 rootLayout->addLayout( mainCol, 1 );
 
@@ -508,6 +513,10 @@ namespace glabels
                 printButton->setVisible( showInline );
                 zplButton->setVisible( showInline );
                 systemDialogButton->setVisible( showInline );
+                if ( printHistoryButton )
+                {
+                        printHistoryButton->setVisible( showInline );
+                }
 
                 updateView();
         }
@@ -1208,7 +1217,8 @@ namespace glabels
         /// A job was sent to a printer: remember what it was, and on sheet labels move "Start at
         /// position" past the labels just used so the next job continues on the same sheet.
         ///
-        void FillView::notePrinted( int nLabels, bool onSheets )
+        void FillView::notePrinted( int nLabels, bool onSheets,
+                                    PrintHistory::DestinationKind kind, const QString& printerName )
         {
                 mLastPrintSignature = printSignature();
                 mLastPrintAt        = QDateTime::currentDateTime();
@@ -1221,6 +1231,68 @@ namespace glabels
                                 startPositionSpin->setValue( ( ( startPositionSpin->value() - 1 + nLabels ) % perSheet ) + 1 );
                         }
                 }
+
+                // Remember the job for the local print history (Reprint).  Only rows
+                // with a positive quantity actually print, so only they are recorded.
+                if ( kind == PrintHistory::DestinationKind::None )
+                {
+                        return;
+                }
+
+                PrintHistory::Job job;
+                job.time          = mLastPrintAt;
+                job.labelName     = mModel ? mModel->shortName() : QString();
+                if ( mModel )
+                {
+                        job.brand = mModel->tmplate().brand();
+                        job.part  = mModel->tmplate().part();
+                }
+                job.printer       = printerName;
+                job.kind          = kind;
+                job.nLabels       = nLabels;
+                job.startPosition = startPositionSpin->value();
+                for ( const auto& j : checkedJobs() )
+                {
+                        if ( j.quantity <= 0 )
+                        {
+                                continue;
+                        }
+                        PrintHistory::Row row;
+                        row.quantity = j.quantity;
+                        row.values   = j.values;
+                        job.rows.append( row );
+                }
+                PrintHistory::record( job );
+        }
+
+
+        ///
+        /// Load a past job's rows back into the table (Reprint), all Print-checked.
+        /// This never prints anything; the person reviews and presses Print themselves.
+        ///
+        void FillView::loadJobRows( const QList<PrintHistory::Row>& rows )
+        {
+                QList<FillJob> jobs;
+                for ( const auto& row : rows )
+                {
+                        FillJob job;
+                        job.quantity = row.quantity > 0 ? row.quantity : 1;
+                        job.doPrint  = true;
+                        job.values   = row.values;
+                        jobs.append( job );
+                }
+                mJobsModel.setJobs( jobs );
+
+                // Clear any live-/file- sourced data so a stale source does not
+                // overwrite the reprinted rows on the next refresh.
+                mImportedSourcePath.clear();
+                if ( mModel )
+                {
+                        mModel->clearSourceData();
+                }
+
+                publishFillRows();
+                onFormChanged();
         }
 
 
@@ -1369,7 +1441,7 @@ namespace glabels
                 {
                         ZplRenderer::print( mModel, printerName, 1, true );
                         model::Settings::setRecentPrinter( printerName );
-                        notePrinted( mJobsModel.checkedQuantity(), false );
+                        notePrinted( mJobsModel.checkedQuantity(), false, PrintHistory::DestinationKind::Zebra, printerName );
                         onFormChanged();
                         return;
                 }
@@ -1383,7 +1455,7 @@ namespace glabels
                         printer.setColorMode( QPrinter::Color );
                         mRenderer.print( &printer );
                         model::Settings::setRecentPrinter( printerName );
-                        notePrinted( mJobsModel.checkedQuantity(), true );
+                        notePrinted( mJobsModel.checkedQuantity(), true, PrintHistory::DestinationKind::Printer, printerName );
                 }
                 else
                 {
@@ -1397,7 +1469,7 @@ namespace glabels
                                 printer.setOutputFileName( fileName );
                                 printer.setOutputFormat( QPrinter::PdfFormat );
                                 mRenderer.print( &printer );
-                                notePrinted( mJobsModel.checkedQuantity(), true );
+                                notePrinted( mJobsModel.checkedQuantity(), true, PrintHistory::DestinationKind::Pdf, tr("PDF file") );
                         }
                 }
 
@@ -1438,7 +1510,7 @@ namespace glabels
                 if ( printDialog.exec() == QDialog::Accepted )
                 {
                         mRenderer.print( &printer );
-                        notePrinted( mJobsModel.checkedQuantity(), true );
+                        notePrinted( mJobsModel.checkedQuantity(), true, PrintHistory::DestinationKind::SystemDialog, printer.printerName() );
                         if ( !printer.printerName().isEmpty() )
                         {
                                 model::Settings::setRecentPrinter( printer.printerName() );
@@ -1474,8 +1546,64 @@ namespace glabels
                 }
 
                 ZplRenderer::print( mModel, printerName, 1, true );
-                notePrinted( mJobsModel.checkedQuantity(), false );
+                notePrinted( mJobsModel.checkedQuantity(), false, PrintHistory::DestinationKind::Zebra, printerName );
                 onFormChanged();
+        }
+
+
+        ///
+        /// Open the local print history.  "Reprint" only loads a job's rows back into
+        /// the table; it never prints anything by itself.
+        ///
+        void FillView::onPrintHistoryClicked()
+        {
+                PrintHistoryDialog dialog( this );
+                QObject::connect( &dialog, &PrintHistoryDialog::reprintRequested, this,
+                                  [this]( const PrintHistory::Job& job )
+                {
+                        // Replacing the current rows is destructive: confirm first.
+                        if ( fillRowCount() > 0 )
+                        {
+                                const auto answer = QMessageBox::question(
+                                        this, tr( "Replace rows" ),
+                                        tr( "Replace the current rows with this job's %1 row(s)? "
+                                            "The current rows will be lost." ).arg( job.rows.size() ),
+                                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No );
+                                if ( answer != QMessageBox::Yes )
+                                {
+                                        return;
+                                }
+                        }
+
+                        // Warn when the open label is not the label the job came from, but allow it.
+                        if ( mModel )
+                        {
+                                const QString currentName = mModel->shortName();
+                                const QString currentBrand = mModel->tmplate().brand();
+                                const QString currentPart  = mModel->tmplate().part();
+                                const bool sameLabel = ( currentName == job.labelName )
+                                        && ( currentBrand == job.brand ) && ( currentPart == job.part );
+                                if ( !sameLabel )
+                                {
+                                        const auto answer = QMessageBox::question(
+                                                this, tr( "Different label" ),
+                                                tr( "This job was printed with a different label (%1 · %2). "
+                                                    "Load its rows into the current label anyway?" )
+                                                        .arg( job.labelName.isEmpty() ? tr( "(untitled)" ) : job.labelName )
+                                                        .arg( job.brand.isEmpty() ? job.part : job.brand + " · " + job.part ),
+                                                QMessageBox::Yes | QMessageBox::No, QMessageBox::No );
+                                        if ( answer != QMessageBox::Yes )
+                                        {
+                                                return;
+                                        }
+                                }
+                        }
+
+                        loadJobRows( job.rows );
+                        emit reprintLoaded();
+                } );
+
+                dialog.exec();
         }
         void FillView::loadDestinations( const QStringList& printers )
         {

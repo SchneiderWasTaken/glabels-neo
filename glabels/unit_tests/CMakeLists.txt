@@ -120,6 +120,16 @@ add_test (NAME DataInDesigner COMMAND TestDataInDesigner)
 set_tests_properties (DataInDesigner PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 #=======================================
+# Test print history: JSONL append/read back, trimming, corrupt-line tolerance, Reprint
+#=======================================
+qt6_wrap_cpp (TestPrintHistory_moc_sources TestPrintHistory.hpp)
+add_executable (TestPrintHistory TestPrintHistory.cpp ${TestPrintHistory_moc_sources})
+target_include_directories (TestPrintHistory PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries (TestPrintHistory glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
+add_test (NAME PrintHistory COMMAND TestPrintHistory)
+set_tests_properties (PrintHistory PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+#=======================================
 # Test Fill workflow: Fill default sub-page, check all/uncheck all, Zebra availability
 #=======================================
 qt6_wrap_cpp (TestFillWorkflow_moc_sources TestFillWorkflow.hpp)

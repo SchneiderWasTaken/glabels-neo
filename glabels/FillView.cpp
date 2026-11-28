@@ -1330,11 +1330,13 @@ namespace glabels
                         job.values   = row.values;
                         jobs.append( job );
                 }
+                // Unlink any live or file source first, so a refresh (or reopening the label) cannot
+                // overwrite the reprinted rows; then load them.
+                if ( mModel && mModel->externalDataSource().isValid() )
+                {
+                        onUnlinkExternalSourceClicked();
+                }
                 mJobsModel.setJobs( jobs );
-
-                // Clear any live-/file- sourced data so a stale source does not
-                // overwrite the reprinted rows on the next refresh.
-                mImportedSourcePath.clear();
                 if ( mModel )
                 {
                         mModel->clearSourceData();

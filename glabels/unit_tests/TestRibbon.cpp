@@ -235,9 +235,12 @@ void TestRibbon::mainWindowTabPageSyncAndSelection()
         win.ribbonBar()->setCurrentTab( TabId::Label, true );
         QCOMPARE( win.pageStack()->currentIndex(), static_cast<int>( PageId::Properties ) );
 
-        // View and Help stay on the current page (Properties)
+        // View acts on the label editor, so it shows the editor; Help stays on the current page
         win.ribbonBar()->setCurrentTab( TabId::View, true );
-        QCOMPARE( win.pageStack()->currentIndex(), static_cast<int>( PageId::Properties ) );
+        QCOMPARE( win.pageStack()->currentIndex(), static_cast<int>( PageId::Editor ) );
+        win.ribbonBar()->setCurrentTab( TabId::Help, true );
+        QCOMPARE( win.pageStack()->currentIndex(), static_cast<int>( PageId::Editor ) );
+        win.ribbonBar()->setCurrentTab( TabId::Label, true );
         win.ribbonBar()->setCurrentTab( TabId::Help, true );
         QCOMPARE( win.pageStack()->currentIndex(), static_cast<int>( PageId::Properties ) );
 

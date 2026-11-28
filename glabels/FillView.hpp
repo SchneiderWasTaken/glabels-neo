@@ -132,6 +132,13 @@ namespace glabels
                 // "Expand preview" in the Sheet preview header: the preview takes the page's
                 // full width (rows hidden), "Back to rows" or Esc returns.
                 QToolButton* expandPreviewButton{ nullptr };
+                QToolButton* fullScreenPreviewButton{ nullptr };
+
+                // The page's own Print button (ribbon-hosted page): where the eye ends up after the print options
+                QPushButton* pagePrintButton{ nullptr };
+
+                /// The sheet as it will print, in a large resizable window with its own page selector.
+                void showFullScreenPreview();
                 void setPreviewExpanded( bool expanded );
                 bool isPreviewExpanded() const;
 

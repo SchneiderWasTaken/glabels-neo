@@ -324,11 +324,29 @@ void TestUiStates::captureEveryState()
                                 win.ribbonBar()->setCurrentTab( ribbon::TabId::Print );
                                 s.shot( &win, "20-print-tab-with-rows" );
 
-                                if ( auto* filter = fill->findChild<QLineEdit*>() )
+                                QLineEdit* filter = nullptr;
+                                for ( auto* le : fill->findChildren<QLineEdit*>() )
+                                {
+                                        if ( le->accessibleName() == QStringLiteral( "Filter rows" ) ) { filter = le; }
+                                }
+                                if ( filter )
                                 {
                                         filter->setText( QStringLiteral( "male" ) );
                                         s.shot( &win, "21-print-tab-filtered" );
                                         filter->clear();
+                                }
+
+                                if ( auto* full = findButton( fill, QStringLiteral( "Full screen" ) ) )
+                                {
+                                        QTimer::singleShot( 900, [&s]()
+                                        {
+                                                if ( QWidget* w = QApplication::activeModalWidget() )
+                                                {
+                                                        w->grab().save( s.dir + QStringLiteral( "/22b-print-full-screen-preview.png" ) );
+                                                        w->close();
+                                                }
+                                        } );
+                                        full->click();
                                 }
 
                                 if ( auto* expand = findButton( fill, QStringLiteral( "xpand" ) ) )

@@ -47,6 +47,8 @@
 #include "model/XmlLabelCreator.hpp"
 
 #include <QAction>
+#include <QApplication>
+#include <QTimer>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QImage>
@@ -716,4 +718,59 @@ void TestFillWorkflow::fillContinueNumberingSavedXmlUnchanged()
         QByteArray after;
         model::XmlLabelCreator::writeBuffer( &model, after );
         QCOMPARE( before, after );
+}
+
+
+void TestFillWorkflow::fullScreenPreviewOpensALargeWindowOverTheSamePages()
+{
+        model::Model model;
+        const auto& templates = model::Db::templates();
+        if ( templates.isEmpty() )
+        {
+                QSKIP( "No templates available in this build." );
+        }
+        model.setTmplate( templates.first() );
+
+        FillView fv;
+        fv.setModel( &model );
+        fv.addRowButton->click();
+        fv.resize( 900, 700 );
+        fv.show();
+        QCoreApplication::processEvents();
+
+        QVERIFY( fv.fullScreenPreviewButton != nullptr );
+
+        // The window opens modally, is called "Print preview" and is large; it is closed from a timer
+        bool seen = false;
+        QSize size;
+        QTimer poll;
+        int tries = 0;
+        QObject::connect( &poll, &QTimer::timeout, [&]()
+        {
+                QWidget* found = nullptr;
+                for ( QWidget* w : QApplication::topLevelWidgets() )
+                {
+                        if ( w->isVisible() && w->windowTitle() == QStringLiteral( "Print preview" ) )
+                        {
+                                found = w;
+                        }
+                }
+                if ( found )
+                {
+                        seen = true;
+                        size = found->size();
+                        found->close();
+                        poll.stop();
+                }
+                else if ( ++tries > 60 )
+                {
+                        // Never appeared: stop waiting so the test fails instead of hanging
+                        poll.stop();
+                        QTimer::singleShot( 0, [&]() { QApplication::exit(); } );
+                }
+        } );
+        poll.start( 100 );
+        fv.fullScreenPreviewButton->click();
+        QVERIFY( seen );
+        QVERIFY( size.width() >= 600 && size.height() >= 400 );
 }

@@ -54,6 +54,8 @@
 #include <QPrinterInfo>
 #include <QPrintDialog>
 #include <QProgressDialog>
+#include <QDialog>
+#include <QLabel>
 #include <QPushButton>
 #include <QKeyEvent>
 #include <QRegularExpression>
@@ -348,6 +350,14 @@ namespace glabels
                 expandPreviewButton->setObjectName( QStringLiteral( "expandPreviewButton" ) );
                 expandPreviewButton->setToolButtonStyle( Qt::ToolButtonTextOnly );
                 expandPreviewButton->setFocusPolicy( Qt::StrongFocus );
+                fullScreenPreviewButton = new QToolButton( previewCard );
+                fullScreenPreviewButton->setObjectName( QStringLiteral( "fullScreenPreviewButton" ) );
+                fullScreenPreviewButton->setText( tr( "Full screen" ) );
+                fullScreenPreviewButton->setToolTip( tr( "Show the sheet exactly as it will print, as large as the screen allows" ) );
+                fullScreenPreviewButton->setToolButtonStyle( Qt::ToolButtonTextOnly );
+                fullScreenPreviewButton->setFocusPolicy( Qt::StrongFocus );
+                previewHeader->addWidget( fullScreenPreviewButton, 0 );
+                connect( fullScreenPreviewButton, &QToolButton::clicked, this, &FillView::showFullScreenPreview );
                 previewHeader->addWidget( expandPreviewButton, 0 );
                 cardLayout->addLayout( previewHeader );
                 connect( expandPreviewButton, &QToolButton::clicked,
@@ -403,6 +413,14 @@ namespace glabels
                 footerRow->addWidget( systemDialogButton, 0, Qt::AlignVCenter );
                 printHistoryButton = new QPushButton( tr( "Print history..." ), this );
                 footerRow->addWidget( printHistoryButton, 0, Qt::AlignVCenter );
+
+                pagePrintButton = new QPushButton( tr( "Print" ), this );
+                pagePrintButton->setObjectName( QStringLiteral( "pagePrintButton" ) );
+                pagePrintButton->setProperty( "role", QStringLiteral( "primary" ) );
+                pagePrintButton->setMinimumWidth( 150 );
+                pagePrintButton->setVisible( false );   // shown when the ribbon hosts the page
+                footerRow->addWidget( pagePrintButton, 0, Qt::AlignVCenter );
+                connect( pagePrintButton, &QPushButton::clicked, this, [this]() { onPrintButtonClicked(); } );
                 mainCol->addLayout( footerRow );
 
                 // Second footer row: the print options of the old Print page
@@ -415,6 +433,8 @@ namespace glabels
 
                 jobsTable->setModel( &mJobsModel );
                 jobsTable->horizontalHeader()->setStretchLastSection( true );
+                // Headers sit over their data (the last column stretches, and a centred title would float away)
+                jobsTable->horizontalHeader()->setDefaultAlignment( Qt::AlignLeft | Qt::AlignVCenter );
                 jobsTable->setColumnWidth( FillJobModel::QUANTITY_COLUMN, 64 );
                 jobsTable->setColumnWidth( FillJobModel::PRINT_COLUMN, 70 );
                 jobsTable->setSelectionBehavior( QAbstractItemView::SelectRows );
@@ -574,10 +594,21 @@ namespace glabels
                 mRibbonHosted = hosted;
                 const bool showInline = !mRibbonHosted;
 
+                if ( pagePrintButton )
+                {
+                        pagePrintButton->setVisible( mRibbonHosted );
+                }
+
                 // The ribbon's Printer group shows the destination: no second copy in the footer (the box
                 // stays, hidden, as the value everything reads)
                 destinationLabel->setVisible( showInline );
                 destinationCombo->setVisible( showInline );
+
+                // The ribbon has Refresh: the source card keeps Settings and Unlink only
+                if ( mBannerRefreshBtn )
+                {
+                        mBannerRefreshBtn->setVisible( showInline );
+                }
 
                 addRowButton->setVisible( showInline );
                 removeRowButton->setVisible( showInline );
@@ -1067,10 +1098,6 @@ namespace glabels
                         desc = ( nItems == 1 ? tr( "Will print %n item on %1 pages.", nullptr, nItems )
                                              : tr( "Will print %n items on %1 pages.", nullptr, nItems ) ).arg( nPages );
                 }
-                if ( mRibbonHosted && nItems > 0 )
-                {
-                        desc += QStringLiteral( " " ) + tr("Print is on the ribbon.");
-                }
                 printDescriptionLabel->setText( desc );
 
                 pageSpin->blockSignals( true );
@@ -1082,6 +1109,13 @@ namespace glabels
                 bool canPrint = mJobsModel.checkedQuantity() > 0;
                 printButton->setEnabled( canPrint );
                 systemDialogButton->setEnabled( canPrint );
+                if ( pagePrintButton )
+                {
+                        pagePrintButton->setEnabled( canPrint );
+                        const int nLabels = mJobsModel.checkedQuantity();
+                        pagePrintButton->setText( nLabels == 0 ? tr( "Print" )
+                                                  : ( nLabels == 1 ? tr( "Print 1 label" ) : tr( "Print %1 labels" ).arg( nLabels ) ) );
+                }
                 emit printAvailabilityChanged( canPrint );
                 emit fillRowCountChanged( mJobsModel.rowCount() );
 
@@ -1560,12 +1594,79 @@ namespace glabels
         }
 
 
+        ///
+        /// A large window with the sheet exactly as the renderer prints it (same PageRenderer as Print), a
+        /// page selector tied to the page spin, and Esc to close.
+        ///
+        void FillView::showFullScreenPreview()
+        {
+                QDialog dialog( this );
+                dialog.setWindowTitle( tr( "Print preview" ) );
+                dialog.setSizeGripEnabled( true );
+
+                auto* layout = new QVBoxLayout( &dialog );
+                layout->setContentsMargins( 12, 12, 12, 12 );
+                layout->setSpacing( 8 );
+
+                auto* view = new Preview( &dialog );
+                view->setRenderer( &mRenderer );
+                view->setMinimumSize( 300, 300 );
+                layout->addWidget( view, 1 );
+
+                auto* row = new QHBoxLayout();
+                row->setSpacing( 8 );
+                row->addWidget( new QLabel( tr( "Page" ), &dialog ) );
+                auto* pageBox = new QSpinBox( &dialog );
+                pageBox->setAccessibleName( tr( "Page" ) );
+                pageBox->setRange( pageSpin->minimum(), pageSpin->maximum() );
+                pageBox->setValue( pageSpin->value() );
+                row->addWidget( pageBox );
+                auto* pagesLabel = new QLabel( tr( "of %1" ).arg( pageSpin->maximum() ), &dialog );
+                row->addWidget( pagesLabel );
+                row->addStretch( 1 );
+                auto* closeButton = new QPushButton( tr( "Close" ), &dialog );
+                closeButton->setDefault( true );
+                row->addWidget( closeButton );
+                layout->addLayout( row );
+
+                connect( pageBox, QOverload<int>::of( &QSpinBox::valueChanged ), pageSpin, &QSpinBox::setValue );
+                connect( closeButton, &QPushButton::clicked, &dialog, &QDialog::accept );
+
+                dialog.showMaximized();
+                dialog.exec();
+        }
+
+
         void FillView::setPreviewExpanded( bool expanded )
         {
                 mPreviewExpanded = expanded;
                 if ( mRowsPane )
                 {
                         mRowsPane->setVisible( !expanded );
+                }
+
+                // The sheet is as tall as the room it gets: give the expanded preview every pixel. The source
+                // banner and the unmapped strip step aside (they come back with the rows), and the preview may
+                // be shorter than its usual minimum instead of spilling over the page controls below it.
+                if ( expanded )
+                {
+                        if ( mExternalBanner )
+                        {
+                                mExternalBanner->setVisible( false );
+                        }
+                        if ( mUnmappedStrip )
+                        {
+                                mUnmappedStrip->setVisible( false );
+                        }
+                }
+                if ( preview )
+                {
+                        preview->setMinimumSize( expanded ? QSize( 200, 240 ) : QSize( 400, 520 ) );
+                }
+                if ( !expanded )
+                {
+                        updateExternalSourceBanner();
+                        updateUnmappedStrip();
                 }
                 if ( mPreviewCard )
                 {

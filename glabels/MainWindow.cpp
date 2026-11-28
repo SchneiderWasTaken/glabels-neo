@@ -1018,13 +1018,7 @@ namespace glabels
 
                 // 2. Edit (collapse priority 2)
                 auto* editGrp = home->addGroup( tr( "Edit" ), QStringLiteral( "undo-2" ), 2 );
-                auto* undoCol = new QVBoxLayout();
-                undoCol->setContentsMargins( 0, 12, 0, 0 );
-                undoCol->setSpacing( 2 );
-                undoCol->addWidget( new Btn( editUndoAction, QStringLiteral( "undo-2" ), Btn::Size::Small, Btn::Variant::Standard, editGrp ) );
-                undoCol->addWidget( new Btn( editRedoAction, QStringLiteral( "redo-2" ), Btn::Size::Small, Btn::Variant::Standard, editGrp ) );
-                editGrp->addLayout( undoCol );
-
+                // Undo and Redo live in the Quick Access bar (every tab shows it): no second copy here
                 auto* selCol = new QVBoxLayout();
                 selCol->setContentsMargins( 4, 12, 0, 0 );
                 selCol->setSpacing( 2 );
@@ -1137,21 +1131,16 @@ namespace glabels
                          mPropertiesView->changeProductButton, &QAbstractButton::click );
                 prodGrp->addWidget( changeBtn );
 
-                // Current
-                auto* curGrp = tab->addGroup( tr( "Current" ), QStringLiteral( "info" ) );
-                auto* curCol = new QVBoxLayout();
-                curCol->setContentsMargins( 2, 4, 2, 0 );
-                curCol->setSpacing( 4 );
-                auto* cap = new QLabel( tr( "Selected product" ), curGrp );
-                cap->setProperty( "role", QStringLiteral( "ribbonCaption" ) );
-                mLabelTabName = new QLabel( curGrp );
-                mLabelTabName->setProperty( "role", QStringLiteral( "cardTitle" ) );
-                mLabelTabDetails = new QLabel( curGrp );
-                mLabelTabDetails->setProperty( "role", QStringLiteral( "ribbonCaption" ) );
-                curCol->addWidget( cap );
-                curCol->addWidget( mLabelTabName );
-                curCol->addWidget( mLabelTabDetails );
-                curGrp->addLayout( curCol );
+                // The page below shows the product's details (vendor, part, size, layout) in full, and the
+                // ribbon has Change product and Orientation: nothing is shown twice.  The page's own copies of
+                // those two controls are hidden (the ribbon's mirror them), and the summary labels stay as
+                // hidden values that updateLabelTabInfo() keeps current.
+                mLabelTabName = new QLabel( this );
+                mLabelTabName->hide();
+                mLabelTabDetails = new QLabel( this );
+                mLabelTabDetails->hide();
+                mPropertiesView->changeProductButton->hide();
+                mPropertiesView->orientationGroupBox->hide();
 
                 // Parameters (visible only for continuous/adjustable templates)
                 mLabelTabParamsGroup = tab->addGroup( tr( "Parameters" ), QStringLiteral( "ruler" ) );
@@ -2368,7 +2357,12 @@ namespace glabels
                 }
                 else
                 {
-                        // View and Help stay on the current page (SPEC 3.2)
+                        // View's controls (grid, markup, snap, zoom, Content panel) act on the label editor, so
+                        // it shows the editor, not whatever page was open before.  Help leaves the page alone.
+                        if ( id == ribbon::TabId::View && mCurrentPage != ribbon::PageId::Editor )
+                        {
+                                switchToPage( ribbon::PageId::Editor, false );
+                        }
                         updateContextualTabState( false );
                         manageActions();
                 }

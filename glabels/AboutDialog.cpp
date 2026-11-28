@@ -139,8 +139,12 @@ namespace glabels
                 aboutLabel->setOpenExternalLinks( true );
                 aboutLabel->setText( markup );
 
-                // The text wraps; size the window for it so that nothing is cut off with the theme font.
-                adjustSize();
+                // The text wraps, so its height depends on the width: size the window from the layout's height at
+                // that width (adjustSize() alone ignores it) so that nothing is cut off with the theme font.
+                const int wantedWidth = qMax( width(), 520 );
+                const int wantedHeight = qMax( layout()->totalHeightForWidth( wantedWidth ), sizeHint().height() );
+                resize( wantedWidth, wantedHeight );
+                setMinimumHeight( wantedHeight );
         }
 
 

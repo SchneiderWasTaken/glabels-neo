@@ -43,6 +43,7 @@ private slots:
         void fillRowFilterHidesWithoutChangingPrint();
         void fillContinueNumberingFromLastJob();
         void fillContinueNumberingSavedXmlUnchanged();
+        void fullScreenPreviewOpensALargeWindowOverTheSamePages();
 };
 
 

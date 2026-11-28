@@ -25,6 +25,7 @@
 #include "model/Db.hpp"
 #include "model/ModelBarcodeObject.hpp"
 #include "model/ModelTextObject.hpp"
+#include "model/Size.hpp"
 #include "model/Settings.hpp"
 #include "model/Variables.hpp"
 
@@ -70,20 +71,27 @@ void TestEditorBehaviour::textHitAreaShrinksWhenTextShortens()
         text.setPosition( Distance::pt( 10 ), Distance::pt( 10 ) );
         text.setSize( Distance::pt( 300 ), Distance::pt( 40 ) );
 
-        // A point inside the box's right edge (well right of any short text, well left of 300pt).
-        const Distance probeX = Distance::pt( 250 );
-        const Distance probeY = Distance::pt( 30 );
+        // The hit area is read from the object itself, so the test does not depend on which fonts the
+        // machine has (a fixed probe point only works with one font's metrics).
+        auto hitWidth = [&]() { return text.naturalSize().w().pt(); };
+        auto hitHeight = [&]() { return text.naturalSize().h().pt(); };
 
         text.setText( QStringLiteral( "Hi" ) );
-        QVERIFY( !text.isLocatedAt( 1.0, probeX, probeY ) );
+        const double shortWidth = hitWidth();
+        const double shortHeight = hitHeight();
+        QVERIFY( shortWidth > 0 );
+        QVERIFY( shortWidth < 150 );   // a short word does not catch clicks across the 300pt box
 
-        // Long text that wraps across the full box width reaches that far to the right.
+        // Long text that wraps fills more of the box: wider or taller than the short word
         text.setText( QStringLiteral( "The quick brown fox jumps over the lazy dog and keeps on wrapping across the whole box line after line" ) );
-        QVERIFY( text.isLocatedAt( 1.0, probeX, probeY ) );
+        QVERIFY( hitWidth() > shortWidth || hitHeight() > shortHeight );
+        QVERIFY( hitWidth() > 150 );
 
         // Shorten it again: the hit area must shrink back with the text.
         text.setText( QStringLiteral( "Hi" ) );
-        QVERIFY( !text.isLocatedAt( 1.0, probeX, probeY ) );
+        QCOMPARE( hitWidth(), shortWidth );
+        QCOMPARE( hitHeight(), shortHeight );
+        QVERIFY( !text.isLocatedAt( 1.0, Distance::pt( 10 + 250 ), Distance::pt( 10 + 20 ) ) );
 }
 
 

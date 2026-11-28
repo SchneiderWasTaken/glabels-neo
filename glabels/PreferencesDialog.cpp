@@ -28,6 +28,7 @@
 #include "theme/Theme.hpp"
 #include "theme/ThemeScheme.hpp"
 
+#include <QTabBar>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFileDialog>
@@ -166,6 +167,19 @@ namespace glabels
                 tabWidget->addTab( new UpdatePreferencesPage( tabWidget ), tr("Updates") );
 
                 addAdvancedPage();
+
+                // Every tab name is readable at once: no scroll arrows, and the dialog is at least as wide as
+                // its tab strip needs
+                tabWidget->tabBar()->setUsesScrollButtons( false );
+                const int tabsWidth = tabWidget->tabBar()->sizeHint().width() + 48;
+                if ( minimumWidth() < tabsWidth )
+                {
+                        setMinimumWidth( tabsWidth );
+                }
+                if ( width() < tabsWidth )
+                {
+                        resize( tabsWidth, height() );
+                }
 
                 connect( model::Settings::instance(), SIGNAL(changed()),
                          this, SLOT(onSettingsChanged()) );

@@ -154,11 +154,13 @@ namespace glabels
 
                 void openExternalSourceDialog(
                         model::ExternalSourceKind preferredKind = model::ExternalSourceKind::Redash );
+                void chooseFileSource();
+                bool importFile( const QString& path,
+                                 const QString& format = QString(),
+                                 QString*       errorOut = nullptr );
                 void refreshExternalSource();
 
-                /// Read the last file imported with "Import CSV/Excel" again and replace the
-                /// table's rows with what it holds now.  Does nothing while a live source is
-                /// linked or when no file was imported (or it can no longer be read).
+                /// Re-read the linked File source and update the table's rows.
                 void refreshImportedFile();
 
                 void applyExternalFetchResult( const datasource::FetchResult& result );
@@ -239,9 +241,12 @@ namespace glabels
                 QStringList collectFieldNames() const;
                 void refreshFields();
 
-                // Read all rows from a CSV or .xlsx source (by extension).
+                // Read all rows from a CSV, TSV, or .xlsx file.
                 QList<QMap<QString,QString>> readSourceRows( const QString& path,
-                                                             QStringList* headerOut = nullptr ) const;
+                                                             QStringList*   headerOut = nullptr,
+                                                             const QString& format = QString(),
+                                                             const QString& sheetName = QString(),
+                                                             QString*       errorOut = nullptr ) const;
 
                 QList<FillJob> visibleJobs() const;
                 QList<merge::Record> buildRecords( const QList<FillJob>& jobs ) const;
@@ -261,6 +266,7 @@ namespace glabels
                                         const QString&                      matchKeySetting,
                                         bool                                reapply = false );
                 void reapplySourceMapping();
+                void refreshFileSource();
                 void applyRowFilter();
                 void publishFillRows();
                 void updateUnmappedStrip();
@@ -284,10 +290,6 @@ namespace glabels
 
                 QString                  mKioskSourcePath;
                 QStringList              mKioskLockedFields;
-
-                // The file the current rows were imported from (empty when none / a live
-                // source is linked).  Runtime only, never saved.
-                QString                  mImportedSourcePath;
 
                 QFrame*                  mExternalBanner{ nullptr };
                 QLabel*                  mExternalTitleLabel{ nullptr };

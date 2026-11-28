@@ -1144,9 +1144,8 @@ namespace glabels::ribbon
                         return;
                 }
 
-                // A live source, or rows imported from a file (their header is the column list)
-                const bool external  = mModel && mModel->externalDataSource().isValid();
-                const bool hasSource = external || ( mModel && !mModel->sourceColumns().isEmpty() );
+                const bool hasSource = mModel && mModel->externalDataSource().isValid();
+                const bool isFile    = hasSource && mModel->externalDataSource().kind == model::ExternalSourceKind::File;
                 const QStringList columns = mModel ? mModel->sourceColumns() : QStringList();
                 const QList<model::FieldBinding> bindings = mModel ? model::FieldBindings::compute( *mModel, columns )
                                                                    : QList<model::FieldBinding>();
@@ -1154,7 +1153,7 @@ namespace glabels::ribbon
 
                 // What the section shows, as one string
                 QString sig;
-                sig += external ? QStringLiteral( "S|" ) : ( hasSource ? QStringLiteral( "F|" ) : QStringLiteral( "-|" ) );
+                sig += !hasSource ? QStringLiteral( "-|" ) : ( isFile ? QStringLiteral( "F|" ) : QStringLiteral( "S|" ) );
                 sig += mSourceTitle + QLatin1Char( '|' ) + mSourceStatus + QLatin1Char( '|' )
                        + ( mSourceError ? QLatin1Char( 'E' ) : QLatin1Char( 'o' ) )
                        + ( mSourceBusy ? QLatin1Char( 'B' ) : QLatin1Char( 'o' ) ) + QLatin1Char( '|' );
@@ -1185,12 +1184,9 @@ namespace glabels::ribbon
                 mDataEmptyBox->setVisible( !hasSource );
                 mDataSourceBox->setVisible( hasSource );
                 QString title = mSourceTitle;
-                if ( title.isEmpty() && mModel )
+                if ( title.isEmpty() && hasSource )
                 {
-                        // A live source names itself; rows imported from a file have no name
-                        // until the Fill view reports which file they came from
-                        title = external ? mModel->externalDataSource().summaryText()
-                                         : ( hasSource ? tr( "Imported file" ) : QString() );
+                        title = mModel->externalDataSource().summaryText();
                 }
                 mDataTitleLabel->setText( title );
                 mDataStatusLabel->setText( mSourceStatus );
@@ -1199,20 +1195,21 @@ namespace glabels::ribbon
                                                  : QString() );
                 mDataStatusLabel->setVisible( !mSourceStatus.isEmpty() );
                 mDataRefreshBtn->setEnabled( !mSourceBusy );
-                // Refresh re-reads an imported file; a file has no settings dialog
                 mDataRefreshBtn->setVisible( hasSource );
-                mDataChangeBtn->setVisible( external );
+                mDataChangeBtn->setVisible( hasSource );
+                mDataChangeBtn->setToolTip( isFile
+                                            ? tr( "Choose a different data file (keeps column choices)" )
+                                            : tr( "Change the sheet, query or sign-in" ) );
                 mDataDisconnectBtn->setVisible( hasSource );
-                if ( external )
+                if ( isFile )
                 {
-                        mDataDisconnectBtn->setText( tr( "Disconnect" ) );
-                        mDataDisconnectBtn->setToolTip( tr( "Unlink this data source from the label (the label keeps its fields)" ) );
+                        mDataDisconnectBtn->setText( tr( "Unlink file" ) );
+                        mDataDisconnectBtn->setToolTip( tr( "Unlink this file and clear its rows (the label keeps its fields)" ) );
                 }
                 else
                 {
-                        // The file equivalent of Disconnect: the Fill page's Clear
-                        mDataDisconnectBtn->setText( tr( "Clear rows" ) );
-                        mDataDisconnectBtn->setToolTip( tr( "Remove the rows imported from the file (the label keeps its fields)" ) );
+                        mDataDisconnectBtn->setText( tr( "Disconnect" ) );
+                        mDataDisconnectBtn->setToolTip( tr( "Unlink this data source from the label (the label keeps its fields)" ) );
                 }
                 mDataCaption->setText( nRows > 0 ? rowsText( nRows ) : QString() );
 

@@ -1865,7 +1865,7 @@ namespace glabels
         QString LabelEditor::rebindOldFieldFor( const QString& field, model::ModelObject* object ) const
         {
                 auto* text = dynamic_cast<model::ModelTextObject*>( object );
-                if ( !text || !mModel )
+                if ( !text || !mModel || !mModel->externalDataSource().isValid() )
                 {
                         return QString();
                 }

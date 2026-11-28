@@ -54,7 +54,11 @@ The Fill page can link directly to a **Google Sheet** or a **Redash** query (**D
 - Credentials (OAuth refresh tokens and Redash API keys) are stored in the OS credential store (Windows Credential Manager, macOS Keychain, or Linux Secret Service) and are **never** written to `.glabels` project files.
 - **Refresh automatically on open** and **Refresh before printing** keep the Fill table up to date while preserving per-row `Qty`, `Print`, and any non-source columns matched by a key field.
 
-### Data in the designer (Google Sheets, Redash)
+### File source (CSV / TSV / Excel)
+
+Importing a **CSV**, **TSV**, or **Excel (`.xlsx`)** file from **Home → Connect**, the **Data** tab empty state, or **Data → Fill → Import CSV / Import Excel** links it as a saved **File** source in the `.glabels` file alongside your column choices. When the file lives in or below the label's folder, its path is stored relative to the `.glabels` file so the folder can be moved together; files outside that folder are stored by absolute path. Reopening the label automatically re-reads the file and fills the table. If the file has moved or is missing, the Data panel and Fill banner show an inline `File not found: <path>` message while keeping your column choices, and **Settings…** lets you pick the file again. Use **Refresh** to re-read after editing the file, or **Unlink file** to clear the rows and remove the saved source.
+
+### Data in the designer (Google Sheets, Redash, File)
 
 You can connect a source, choose which column fills each field, and design the label without leaving the **Home** tab.
 

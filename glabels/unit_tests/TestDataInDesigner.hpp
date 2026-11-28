@@ -55,9 +55,14 @@ private slots:
         void panelTabsFollowSelectionAndMappingsCanBeChanged();
         void showRowDataOutlinesFieldsThatHaveNoColumn();
 
-        // Rows imported from a CSV/Excel file are a source in the Data tab too
+        // Saved File data sources (CSV/TSV/Excel)
         void fileImportListsColumnsAndNeedsAColumn();
         void fileImportColumnChoiceFillsRowsAndClearRemovesTheSource();
+        void fileSourceXmlRoundTripWithColumnChoices();
+        void fileSourceRelativeAndAbsolutePathResolution();
+        void openingLabelWithFileSourceReReadsCsvAndFillsRows();
+        void missingFileSourceShowsInlineErrorAndKeepsChoices();
+        void oldFormatLabelWithoutExternalSourceStillLoads();
 
         void rowPreviewStartsOnAndSamplesFollowTheRow();
         void barcodeKnowsWhetherItsDataIsValidForARow();

@@ -569,6 +569,41 @@ namespace glabels::model
                                                 ExternalDataSource::googleAuthModeToString( src.googleAuthMode ) );
                         XmlUtil::setBoolAttr( node, "header_row", src.hasHeaderRow );
                 }
+                else if ( src.kind == ExternalSourceKind::File )
+                {
+                        const QString trimmedPath = src.filePath.trimmed();
+                        QString storedPath = trimmedPath;
+                        if ( !model->fileName().isEmpty() && !trimmedPath.isEmpty() )
+                        {
+                                const QFileInfo fi( trimmedPath );
+                                QString resolved;
+                                if ( fi.exists() )
+                                {
+                                        resolved = fi.canonicalFilePath();
+                                }
+                                else if ( fi.dir().exists() )
+                                {
+                                        resolved = QDir( fi.dir().canonicalPath() ).filePath( fi.fileName() );
+                                }
+                                else
+                                {
+                                        resolved = QDir::cleanPath( trimmedPath );
+                                }
+                                storedPath = FileUtil::makeRelativeIfInDir( model->dir(), resolved );
+                        }
+                        XmlUtil::setStringAttr( node, "path", storedPath );
+                        const QString fmt = src.fileFormat.trimmed().isEmpty()
+                                ? ExternalDataSource::detectFileFormat( trimmedPath )
+                                : src.fileFormat.trimmed().toLower();
+                        if ( !fmt.isEmpty() )
+                        {
+                                XmlUtil::setStringAttr( node, "format", fmt );
+                        }
+                        if ( !src.sheetName.trimmed().isEmpty() )
+                        {
+                                XmlUtil::setStringAttr( node, "sheet", src.sheetName.trimmed() );
+                        }
+                }
         }
 
 

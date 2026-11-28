@@ -270,16 +270,7 @@ namespace glabels
                 connect( mModel.get(), SIGNAL(sizeChanged()), this, SLOT(onLabelChanged()) );
                 connect( mModel.get(), &model::Model::mergeSourceChanged, this, [this]() { syncFieldDropButtons(); } );
                 connect( mModel.get(), &model::Model::variablesChanged, this, [this]() { syncFieldDropButtons(); } );
-                connect( mModel.get(), &model::Model::sourceDataChanged, this,
-                         [this]()
-                         {
-                                 syncFieldDropButtons();
-                                 // Rows from a file can be re-read too
-                                 if ( mHomeRefreshSourceBtn && mModel && !mModel->externalDataSource().isValid() )
-                                 {
-                                         mHomeRefreshSourceBtn->setEnabled( !mModel->sourceColumns().isEmpty() );
-                                 }
-                         } );
+                connect( mModel.get(), &model::Model::sourceDataChanged, this, [this]() { syncFieldDropButtons(); } );
                 connect( mModel.get(), &model::Model::externalDataSourceChanged, this, [this]() { updatePrintLiveDataNotice(); } );
                 connect( mUndoRedoModel.get(), SIGNAL(changed()), this, SLOT(onUndoRedoChanged()) );
         }
@@ -1062,17 +1053,7 @@ namespace glabels
                 mHomeRefreshSourceBtn->setIconName( QStringLiteral( "refresh-cw" ) );
                 mHomeRefreshSourceBtn->setEnabled( false );
                 connect( mHomeRefreshSourceBtn, &QAbstractButton::clicked, this,
-                         [this]()
-                         {
-                                 if ( mModel && !mModel->externalDataSource().isValid() && !mModel->sourceColumns().isEmpty() )
-                                 {
-                                         mFillView->refreshImportedFile();
-                                 }
-                                 else
-                                 {
-                                         mFillView->refreshExternalSource();
-                                 }
-                         } );
+                         [this]() { mFillView->refreshExternalSource(); } );
                 dataGrp->addWidget( mHomeRefreshSourceBtn );
 
                 // The last step of the workflow: pick rows, set quantities, print (Data > Fill)
@@ -1376,10 +1357,7 @@ namespace glabels
                                  }
                                  if ( mHomeRefreshSourceBtn )
                                  {
-                                         // Rows brought in from a file can be re-read too
-                                         const bool fileRows = mModel && !mModel->externalDataSource().isValid()
-                                                               && !mModel->sourceColumns().isEmpty();
-                                         mHomeRefreshSourceBtn->setEnabled( ( hasSource || fileRows ) && !isRefreshing );
+                                         mHomeRefreshSourceBtn->setEnabled( hasSource && !isRefreshing );
                                  }
                                  if ( hasSource )
                                  {
@@ -3311,19 +3289,7 @@ namespace glabels
                 connect( mContentPanel, &ribbon::ContentPanel::connectSourceRequested, this,
                          [this]( model::ExternalSourceKind kind ) { mFillView->openExternalSourceDialog( kind ); } );
                 connect( mContentPanel, &ribbon::ContentPanel::refreshSourceRequested, this,
-                         [this]()
-                         {
-                                 // A file import: Refresh re-reads the file its rows came from
-                                 if ( mModel && !mModel->externalDataSource().isValid()
-                                      && !mModel->sourceColumns().isEmpty() )
-                                 {
-                                         mFillView->refreshImportedFile();
-                                 }
-                                 else
-                                 {
-                                         mFillView->refreshExternalSource();
-                                 }
-                         } );
+                         [this]() { mFillView->refreshExternalSource(); } );
 
                 connect( mContentPanel, &ribbon::ContentPanel::columnAddRequested, this, &MainWindow::addFieldAsNewText );
                 connect( mContentPanel, &ribbon::ContentPanel::importFileRequested, this, &MainWindow::importRowsFromFile );
@@ -3334,20 +3300,16 @@ namespace glabels
                 connect( mContentPanel, &ribbon::ContentPanel::disconnectSourceRequested, this,
                          [this]()
                          {
-                                 // Rows imported from a file: the button says "Clear rows" and does
-                                 // what the Fill page's Clear does
-                                 const bool importedRows = mModel
-                                         && !mModel->externalDataSource().isValid()
-                                         && !mModel->sourceColumns().isEmpty();
-                                 const QString title    = importedRows ? tr( "Clear imported rows" )
-                                                                       : tr( "Disconnect data source" );
-                                 const QString question = importedRows
-                                         ? tr( "Remove the rows imported from the file? The label keeps its fields." )
+                                 const bool isFile = mModel
+                                         && mModel->externalDataSource().kind == model::ExternalSourceKind::File;
+                                 const QString title    = isFile ? tr( "Unlink data file" )
+                                                                 : tr( "Disconnect data source" );
+                                 const QString question = isFile
+                                         ? tr( "Unlink this file and clear its rows? The label keeps its fields." )
                                          : tr( "Unlink this data source from the label? The label keeps its fields." );
                                  if ( QMessageBox::question( this, title, question ) == QMessageBox::Yes )
                                  {
-                                         QMetaObject::invokeMethod( mFillView, importedRows ? "onClearClicked"
-                                                                                           : "onUnlinkExternalSourceClicked" );
+                                         QMetaObject::invokeMethod( mFillView, "onUnlinkExternalSourceClicked" );
                                  }
                          } );
 
@@ -3357,15 +3319,7 @@ namespace glabels
                 connect( mContentPanel, &ribbon::ContentPanel::columnChosen, this,
                          [this]( const QString& field, const QString& column )
                          {
-                                 if ( !mModel || !mUndoRedoModel )
-                                 {
-                                         return;
-                                 }
-                                 // A live source saves the choice in the .glabels file.  Rows imported
-                                 // from a file are runtime state (their columns and the choices made
-                                 // against them), so the choice lives in the same in-memory map and
-                                 // is not saved; undo still reverses it.
-                                 if ( !mModel->externalDataSource().isValid() && mModel->sourceColumns().isEmpty() )
+                                 if ( !mModel || !mUndoRedoModel || !mModel->externalDataSource().isValid() )
                                  {
                                          return;
                                  }
@@ -3378,15 +3332,8 @@ namespace glabels
                                  {
                                          src.columnMap.insert( field, column == ribbon::ContentPanel::blankColumnToken() ? QString() : column );
                                  }
-                                 const bool fileRows    = !mModel->externalDataSource().isValid();
-                                 const bool wasModified = mModel->isModified();
                                  mUndoRedoModel->checkpoint( tr( "Choose column" ) );
                                  mModel->setExternalDataSource( src );
-                                 if ( fileRows && !wasModified )
-                                 {
-                                         // Not saved in the file, so it must not ask to save the document
-                                         mModel->clearModified();
-                                 }
                          } );
 
                 connect( mContentPanel, &ribbon::ContentPanel::showRowDataToggled, this,
@@ -3503,7 +3450,7 @@ namespace glabels
                 {
                         button->click();
                 }
-                if ( mModel && !mModel->sourceColumns().isEmpty() && mContentPanel )
+                if ( mModel && mModel->externalDataSource().isValid() && mContentPanel )
                 {
                         viewContentPanelAction->setChecked( true );   // the columns are in the panel
                         mContentPanel->revealDataSection();

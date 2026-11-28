@@ -69,8 +69,8 @@ namespace
 {
         const QRegularExpression fieldTokenRegex( QStringLiteral(R"(\$\{([^}:]+)[}:])") );
 
-        // Minimal RFC-4180 CSV line parser.
-        QStringList parseCsvLine( const QString& line )
+        // Minimal RFC-4180 delimited line parser (comma for CSV, tab for TSV).
+        QStringList parseCsvLine( const QString& line, QChar delimiter = QLatin1Char( ',' ) )
         {
                 QStringList fields;
                 QString cur;
@@ -103,7 +103,7 @@ namespace
                                 {
                                         inQuotes = true;
                                 }
-                                else if ( c == ',' )
+                                else if ( c == delimiter )
                                 {
                                         fields.append( cur );
                                         cur.clear();
@@ -265,8 +265,19 @@ namespace glabels
 
                 connect( mBannerRefreshBtn, &QPushButton::clicked,
                          this, &FillView::onRefreshExternalSourceClicked );
-                connect( mBannerConfigureBtn, &QPushButton::clicked,
-                         this, &FillView::onLinkExternalSourceClicked );
+                connect( mBannerConfigureBtn, &QPushButton::clicked, this, [this]()
+                {
+                        if ( mModel && mModel->externalDataSource().kind == model::ExternalSourceKind::File )
+                        {
+                                chooseFileSource();
+                        }
+                        else
+                        {
+                                const auto kind = mModel ? mModel->externalDataSource().kind
+                                                         : model::ExternalSourceKind::Redash;
+                                openExternalSourceDialog( kind );
+                        }
+                } );
                 connect( mBannerUnlinkBtn, &QPushButton::clicked,
                          this, &FillView::onUnlinkExternalSourceClicked );
 
@@ -444,7 +455,6 @@ namespace glabels
                 mExternalAutoLoaded = false;
                 mAppliedColumnMap.clear();
                 mBoundFields.clear();
-                mImportedSourcePath.clear();
 
                 mModel = model;
                 mRenderer.setModel( mModel );
@@ -474,7 +484,6 @@ namespace glabels
                 // In kiosk mode, auto-import rows from the configured source.
                 if ( !mKioskSourcePath.isEmpty() )
                 {
-                        mImportedSourcePath = mKioskSourcePath;
                         QStringList header;
                         auto rows = readSourceRows( mKioskSourcePath, &header );
                         importRows( rows, header );
@@ -487,7 +496,8 @@ namespace glabels
 
                 updateExternalSourceBanner();
 
-                if ( mModel && mModel->externalDataSource().isValid()
+                if ( mKioskSourcePath.isEmpty()
+                     && mModel && mModel->externalDataSource().isValid()
                      && mModel->externalDataSource().refreshOnOpen )
                 {
                         const auto& src = mModel->externalDataSource();
@@ -655,27 +665,55 @@ namespace glabels
 
 
         ///
-        /// Read all rows from a CSV or .xlsx file (by extension).
+        /// Read all rows from a CSV, TSV, or .xlsx file.
         ///
         QList<QMap<QString,QString>> FillView::readSourceRows( const QString& path,
-                                                               QStringList* headerOut ) const
+                                                               QStringList*   headerOut,
+                                                               const QString& format,
+                                                               const QString& sheetName,
+                                                               QString*       errorOut ) const
         {
                 QList<QMap<QString,QString>> rows;
-                if ( path.isEmpty() ) return rows;
+                if ( path.isEmpty() )
+                {
+                        if ( errorOut ) *errorOut = tr( "File not found: %1" ).arg( path );
+                        return rows;
+                }
 
                 QFileInfo info( path );
-#ifndef GLABELS_FILL_NO_XLSX
-                if ( info.suffix().toLower() == "xlsx" )
+                if ( !info.exists() || !info.isFile() )
                 {
+                        if ( errorOut ) *errorOut = tr( "File not found: %1" ).arg( path );
+                        return rows;
+                }
+
+                const QString fmt = format.trimmed().isEmpty()
+                        ? model::ExternalDataSource::detectFileFormat( path )
+                        : format.trimmed().toLower();
+
+                if ( fmt == QStringLiteral( "xlsx" ) )
+                {
+#ifdef GLABELS_FILL_NO_XLSX
+                        if ( errorOut ) *errorOut = tr( "Excel import is not available in this build." );
+                        return rows;
+#else
                         QXlsx::Document xlsx( path );
                         if ( !xlsx.load() )
                         {
+                                if ( errorOut ) *errorOut = tr( "File not found: %1" ).arg( path );
                                 return rows;
+                        }
+                        if ( !sheetName.trimmed().isEmpty() )
+                        {
+                                xlsx.selectSheet( sheetName.trimmed() );
                         }
                         QXlsx::CellRange dim = xlsx.dimension();
                         int maxRow = dim.lastRow();
                         int maxCol = dim.lastColumn();
-                        if ( maxRow < 1 || maxCol < 1 ) return rows;
+                        if ( maxRow < 1 || maxCol < 1 )
+                        {
+                                return rows;
+                        }
 
                         QStringList header;
                         for ( int c = 1; c <= maxCol; ++c )
@@ -693,22 +731,26 @@ namespace glabels
                                 }
                                 rows.append( row );
                         }
+#endif // GLABELS_FILL_NO_XLSX
                 }
                 else
-#endif // GLABELS_FILL_NO_XLSX
                 {
-                        // CSV (and anything else as CSV)
+                        // CSV / TSV
                         QFile file( path );
                         if ( !file.open( QIODevice::ReadOnly | QIODevice::Text ) )
                         {
+                                if ( errorOut ) *errorOut = tr( "File not found: %1" ).arg( path );
                                 return rows;
                         }
+                        const QChar delimiter = ( fmt == QStringLiteral( "tsv" ) )
+                                ? QLatin1Char( '\t' )
+                                : QLatin1Char( ',' );
                         QStringList header;
                         bool first = true;
                         QTextStream in( &file );
                         while ( !in.atEnd() )
                         {
-                                QStringList cells = parseCsvLine( in.readLine() );
+                                QStringList cells = parseCsvLine( in.readLine(), delimiter );
                                 if ( first )
                                 {
                                         header = cells;
@@ -1016,21 +1058,11 @@ namespace glabels
         void FillView::onClearClicked()
         {
                 mJobsModel.clear();
-                // While no live source is linked, the imported file rows are the data source:
-                // clearing the table clears them too (and the in-memory column choices made
-                // against them), so the Data panel returns to its empty state -- the same
-                // thing Disconnect does for a live source.
                 if ( mModel && !mModel->externalDataSource().isValid() )
                 {
-                        mAppliedColumnMap.clear();      // first: a matching map triggers no re-apply
+                        mAppliedColumnMap.clear();
                         mBoundFields.clear();
                         mModel->clearSourceData();
-                        mImportedSourcePath.clear();
-                        if ( !mModel->externalDataSource().columnMap.isEmpty() )
-                        {
-                                mModel->setExternalDataSource( model::ExternalDataSource() );
-                        }
-                        updateExternalSourceBanner();
                 }
                 onFormChanged();
         }
@@ -1073,40 +1105,15 @@ namespace glabels
         void FillView::onImportCsvClicked()
         {
                 QString path = QFileDialog::getOpenFileName( this, tr("Import CSV"), QString(),
-                                                             tr("CSV files (*.csv);;All files (*)") );
+                                                             tr("CSV / TSV files (*.csv *.tsv);;All files (*)") );
                 if ( path.isEmpty() ) return;
 
-                QFile file( path );
-                if ( !file.open( QIODevice::ReadOnly | QIODevice::Text ) )
+                QString error;
+                if ( !importFile( path, QString(), &error ) )
                 {
-                        QMessageBox::warning( this, tr("Import CSV"), tr("Could not open file %1.").arg(path) );
-                        return;
+                        QMessageBox::warning( this, tr("Import CSV"),
+                                              error.isEmpty() ? tr("Could not open file %1.").arg(path) : error );
                 }
-
-                QList<QMap<QString,QString>> rows;
-                QStringList header;
-                bool first = true;
-                QTextStream in( &file );
-                while ( !in.atEnd() )
-                {
-                        QString line = in.readLine();
-                        QStringList cells = parseCsvLine( line );
-                        if ( first )
-                        {
-                                header = cells;
-                                first = false;
-                                continue;
-                        }
-                        QMap<QString,QString> row;
-                        for ( int i = 0; i < cells.size() && i < header.size(); ++i )
-                        {
-                                row.insert( header.at(i), cells.at(i) );
-                        }
-                        rows.append( row );
-                }
-
-                mImportedSourcePath = path;
-                importRows( rows, header );
         }
 
 
@@ -1123,15 +1130,12 @@ namespace glabels
                                                              tr("Excel files (*.xlsx);;All files (*)") );
                 if ( path.isEmpty() ) return;
 
-                QStringList header;
-                QList<QMap<QString,QString>> rows = readSourceRows( path, &header );
-                if ( rows.isEmpty() )
+                QString error;
+                if ( !importFile( path, QStringLiteral( "xlsx" ), &error ) )
                 {
-                        QMessageBox::warning( this, tr("Import Excel"), tr("Could not read %1.").arg(path) );
-                        return;
+                        QMessageBox::warning( this, tr("Import Excel"),
+                                              error.isEmpty() ? tr("Could not read %1.").arg(path) : error );
                 }
-                mImportedSourcePath = path;
-                importRows( rows, header );
 #endif
         }
 
@@ -1951,23 +1955,129 @@ namespace glabels
                         jobs.append( job );
                 }
                 mJobsModel.setJobs( jobs );
+                onFormChanged();
+        }
 
-                // While no live source is linked, rows brought in from a file are the data
-                // source: the Data panel lists their columns and says which file they came
-                // from, and a column chosen for a field there (or dropped on the label)
-                // fills the table from these rows again (see reapplySourceMapping).
-                if ( mModel && !mModel->externalDataSource().isValid() && !header.isEmpty() )
+
+        bool FillView::importFile( const QString& path, const QString& format, QString* errorOut )
+        {
+                if ( path.isEmpty() )
                 {
+                        if ( errorOut ) *errorOut = tr( "File not found: %1" ).arg( path );
+                        return false;
+                }
+
+                const QString effectiveFormat = format.trimmed().isEmpty()
+                        ? model::ExternalDataSource::detectFileFormat( path )
+                        : format.trimmed().toLower();
+                const QString sheetName = ( mModel && mModel->externalDataSource().kind == model::ExternalSourceKind::File
+                                            && effectiveFormat == QStringLiteral( "xlsx" ) )
+                        ? mModel->externalDataSource().sheetName
+                        : QString();
+
+                QStringList header;
+                QString error;
+                const auto rows = readSourceRows( path, &header, effectiveFormat, sheetName, &error );
+                if ( !error.isEmpty() )
+                {
+                        if ( errorOut ) *errorOut = error;
+                        return false;
+                }
+
+                if ( mModel )
+                {
+                        mRedashClient.cancel();
+                        mGoogleSheetsClient.cancel();
+
+                        const model::ExternalDataSource prev = mModel->externalDataSource();
+                        const QString cleanPath = QDir::cleanPath( path );
+                        const bool sameFile = ( prev.kind == model::ExternalSourceKind::File
+                                                && QDir::cleanPath( prev.filePath ) == cleanPath );
+
+                        model::ExternalDataSource src;
+                        if ( prev.kind == model::ExternalSourceKind::File )
+                        {
+                                src = prev;
+                        }
+                        else
+                        {
+                                src.columnMap          = prev.columnMap;
+                                src.refreshOnOpen      = true;
+                                src.refreshBeforePrint = false;
+                        }
+                        src.kind       = model::ExternalSourceKind::File;
+                        src.filePath   = cleanPath;
+                        src.fileFormat = effectiveFormat;
+                        if ( effectiveFormat != QStringLiteral( "xlsx" ) )
+                        {
+                                src.sheetName.clear();
+                        }
+
+                        if ( !sameFile )
+                        {
+                                mJobsModel.clear();
+                        }
+
+                        mLastExternalSyncAt   = QDateTime::currentDateTime();
+                        mLastExternalRowCount = rows.size();
+                        mLastExternalError.clear();
+                        mAppliedColumnMap     = src.columnMap;
+
+                        mModel->setExternalDataSource( src );
                         mModel->setSourceData( header, rows );
-                        mAppliedColumnMap = mModel->externalDataSource().columnMap;
-                        // Fill by the same rules the Data panel shows (chosen column, else same name
-                        // ignoring case and punctuation), so a column it lists as "On label" is filled
-                        mergeExternalRows( rows, header, QString(), true );   // ends with onFormChanged()
+                        mergeExternalRows( rows, header, src.matchKeyField );
                         updateExternalSourceBanner();
+                }
+                else
+                {
+                        importRows( rows, header );
+                }
+                return true;
+        }
+
+
+        void FillView::chooseFileSource()
+        {
+                if ( !mModel )
+                {
+                        return;
+                }
+                const model::ExternalDataSource& current = mModel->externalDataSource();
+                QString startDir;
+                if ( current.kind == model::ExternalSourceKind::File && !current.filePath.isEmpty() )
+                {
+                        const QFileInfo fi( current.filePath );
+                        if ( fi.dir().exists() )
+                        {
+                                startDir = fi.dir().absolutePath();
+                        }
+                }
+                if ( startDir.isEmpty() && !mModel->fileName().isEmpty() )
+                {
+                        startDir = mModel->dirPath();
+                }
+
+#ifdef GLABELS_FILL_NO_XLSX
+                const QString filter = tr( "CSV / TSV files (*.csv *.tsv);;All files (*)" );
+#else
+                const QString filter = tr( "Data files (*.csv *.tsv *.xlsx);;CSV / TSV files (*.csv *.tsv);;Excel files (*.xlsx);;All files (*)" );
+#endif
+                const QString path = QFileDialog::getOpenFileName(
+                        this,
+                        tr( "Choose data file" ),
+                        startDir,
+                        filter );
+                if ( path.isEmpty() )
+                {
                         return;
                 }
 
-                onFormChanged();
+                QString error;
+                if ( !importFile( path, QString(), &error ) )
+                {
+                        QMessageBox::warning( this, tr( "Choose data file" ),
+                                              error.isEmpty() ? tr( "Could not read %1." ).arg( path ) : error );
+                }
         }
 
 
@@ -1975,6 +2085,12 @@ namespace glabels
         {
                 if ( !mModel )
                 {
+                        return;
+                }
+
+                if ( preferredKind == model::ExternalSourceKind::File )
+                {
+                        chooseFileSource();
                         return;
                 }
 
@@ -2017,15 +2133,42 @@ namespace glabels
 
         void FillView::refreshImportedFile()
         {
-                if ( mModel && !mModel->externalDataSource().isValid() && !mImportedSourcePath.isEmpty() )
+                refreshFileSource();
+        }
+
+
+        void FillView::refreshFileSource()
+        {
+                if ( !mModel )
                 {
-                        QStringList header;
-                        auto rows = readSourceRows( mImportedSourcePath, &header );
-                        if ( !header.isEmpty() )
-                        {
-                                importRows( rows, header );
-                        }
+                        return;
                 }
+                const model::ExternalDataSource& src = mModel->externalDataSource();
+                if ( src.kind != model::ExternalSourceKind::File || !src.isValid() )
+                {
+                        return;
+                }
+
+                QStringList header;
+                QString error;
+                const auto rows = readSourceRows( src.filePath, &header, src.fileFormat, src.sheetName, &error );
+                if ( !error.isEmpty() )
+                {
+                        mLastExternalError    = error;
+                        mLastExternalSyncAt   = QDateTime();
+                        mLastExternalRowCount = 0;
+                        updateExternalSourceBanner();
+                        return;
+                }
+
+                mLastExternalSyncAt   = QDateTime::currentDateTime();
+                mLastExternalRowCount = rows.size();
+                mLastExternalError.clear();
+
+                mModel->setSourceData( header, rows );
+                mAppliedColumnMap = src.columnMap;
+                mergeExternalRows( rows, header, src.matchKeyField );
+                updateExternalSourceBanner();
         }
 
 
@@ -2047,6 +2190,7 @@ namespace glabels
                         return &mRedashClient;
                 case model::ExternalSourceKind::GoogleSheets:
                         return &mGoogleSheetsClient;
+                case model::ExternalSourceKind::File:
                 case model::ExternalSourceKind::None:
                 default:
                         return nullptr;
@@ -2074,8 +2218,17 @@ namespace glabels
 
         void FillView::onRefreshExternalSourceClicked()
         {
+                if ( !mModel || !mModel->externalDataSource().isValid() )
+                {
+                        return;
+                }
+                if ( mModel->externalDataSource().kind == model::ExternalSourceKind::File )
+                {
+                        refreshFileSource();
+                        return;
+                }
                 auto* fetcher = activeFetcher();
-                if ( !fetcher || !mModel )
+                if ( !fetcher )
                 {
                         return;
                 }
@@ -2089,13 +2242,21 @@ namespace glabels
                 {
                         return;
                 }
+                const bool wasFile = ( mModel->externalDataSource().kind == model::ExternalSourceKind::File );
                 mRedashClient.cancel();
                 mGoogleSheetsClient.cancel();
                 mLastExternalSyncAt = QDateTime();
                 mLastExternalRowCount = 0;
                 mLastExternalError.clear();
+                mAppliedColumnMap.clear();
+                mBoundFields.clear();
+                if ( wasFile )
+                {
+                        mJobsModel.clear();
+                }
                 mModel->clearExternalDataSource();
                 updateExternalSourceBanner();
+                onFormChanged();
         }
 
 
@@ -2425,7 +2586,8 @@ namespace glabels
         void FillView::updateExternalSourceBanner()
         {
                 const bool hasSource = mModel && mModel->externalDataSource().isValid();
-                const bool running = isExternalFetchRunning();
+                const bool isFile    = hasSource && mModel->externalDataSource().kind == model::ExternalSourceKind::File;
+                const bool running   = isExternalFetchRunning();
 
                 if ( mExternalBanner )
                 {
@@ -2438,6 +2600,10 @@ namespace glabels
                 if ( mBannerRefreshBtn )
                 {
                         mBannerRefreshBtn->setEnabled( hasSource && !running );
+                }
+                if ( mBannerUnlinkBtn )
+                {
+                        mBannerUnlinkBtn->setText( isFile ? tr( "Unlink file" ) : tr( "Disconnect" ) );
                 }
 
                 if ( hasSource )
@@ -2470,13 +2636,23 @@ namespace glabels
                                 const int nRows = mLastExternalRowCount;
                                 const QString rowsText = ( nRows == 1 ? tr( "%n row", nullptr, nRows )
                                                                       : tr( "%n rows", nullptr, nRows ) );
-                                mExternalStatusLabel->setText(
-                                        tr( "Synced %1 · %2%3" )
-                                                .arg( mLastExternalSyncAt.toString( QStringLiteral( "HH:mm:ss" ) ) )
-                                                .arg( rowsText )
-                                                .arg( src.refreshBeforePrint
-                                                              ? tr( " · Auto-refreshes before printing" )
-                                                              : QString() ) );
+                                if ( isFile )
+                                {
+                                        mExternalStatusLabel->setText(
+                                                tr( "Loaded %1 · %2" )
+                                                        .arg( mLastExternalSyncAt.toString( QStringLiteral( "HH:mm:ss" ) ) )
+                                                        .arg( rowsText ) );
+                                }
+                                else
+                                {
+                                        mExternalStatusLabel->setText(
+                                                tr( "Synced %1 · %2%3" )
+                                                        .arg( mLastExternalSyncAt.toString( QStringLiteral( "HH:mm:ss" ) ) )
+                                                        .arg( rowsText )
+                                                        .arg( src.refreshBeforePrint
+                                                                      ? tr( " · Auto-refreshes before printing" )
+                                                                      : QString() ) );
+                                }
                                 mExternalStatusLabel->setStyleSheet( QString() );
                         }
                         else
@@ -2500,17 +2676,7 @@ namespace glabels
                                   ( !credKey.isEmpty() && !datasource::SecretStore::hasSecret( credKey ) );
                 }
 
-                // Rows imported from a file are the source while no live source is linked:
-                // tell the Data panel which file they came from (it shows the title above
-                // the columns).
-                QString fileTitle;
-                if ( !hasSource && mModel && !mModel->sourceColumns().isEmpty() )
-                {
-                        fileTitle = mImportedSourcePath.isEmpty()
-                                ? tr( "Imported file" )
-                                : tr( "File: %1" ).arg( QFileInfo( mImportedSourcePath ).fileName() );
-                }
-                emit externalStatusChanged( hasSource ? mExternalTitleLabel->text() : fileTitle,
+                emit externalStatusChanged( hasSource ? mExternalTitleLabel->text() : QString(),
                                             hasSource ? mExternalStatusLabel->text() : QString(),
                                             problem,
                                             running );

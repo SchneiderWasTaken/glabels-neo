@@ -785,9 +785,9 @@ void TestDataInDesigner::showRowDataOutlinesFieldsThatHaveNoColumn()
 
 
 ///
-/// Rows brought in from a CSV file (Fill page / kiosk import) are a source in the Data tab
-/// too: the panel lists their columns, says which file they came from, asks for a column for a
-/// field that matches none by name, and a column still drops onto the label.
+/// Importing a CSV file links it as a saved File data source: the panel lists its columns,
+/// says which file they came from, asks for a column for a field that matches none by name,
+/// offers Refresh / Settings... / Unlink file, and columns still drop onto the label.
 ///
 void TestDataInDesigner::fileImportListsColumnsAndNeedsAColumn()
 {
@@ -811,16 +811,21 @@ void TestDataInDesigner::fileImportListsColumnsAndNeedsAColumn()
         text->setSize( Distance::pt( 150 ), Distance::pt( 24 ) );
         mdl->addObject( text );
 
-        // Bring the rows in the way the kiosk and the Fill page do, then open the label
-        auto* fill = win.findChild<FillView*>();
-        QVERIFY( fill != nullptr );
-        fill->setKioskSource( csvPath, QStringList() );
         win.setModel( mdl );
         win.show();
         QCoreApplication::processEvents();
 
-        // The file's header is the column list; its first row holds the sample values
-        QVERIFY( !mdl->externalDataSource().isValid() );   // a file, not a live source
+        auto* fill = win.findChild<FillView*>();
+        QVERIFY( fill != nullptr );
+        QVERIFY( fill->importFile( csvPath ) );
+        QCoreApplication::processEvents();
+
+        // The file is a saved File source; its header is the column list and first row holds samples
+        QCOMPARE( mdl->externalDataSource().kind, ExternalSourceKind::File );
+        QVERIFY( mdl->externalDataSource().isValid() );
+        QCOMPARE( mdl->externalDataSource().filePath, QDir::cleanPath( csvPath ) );
+        QCOMPARE( mdl->externalDataSource().fileFormat, QStringLiteral( "csv" ) );
+        QCOMPARE( mdl->externalDataSource().summaryText(), QStringLiteral( "File: customers.csv" ) );
         QCOMPARE( mdl->sourceColumns(), QStringList( { QStringLiteral( "SKU" ),
                                                         QStringLiteral( "Unit price" ),
                                                         QStringLiteral( "Notes" ) } ) );
@@ -853,7 +858,7 @@ void TestDataInDesigner::fileImportListsColumnsAndNeedsAColumn()
         bool fileNamed = false;
         for ( auto* l : panel->findChildren<QLabel*>() )
         {
-                if ( l->isVisibleTo( panel ) && l->text().contains( QStringLiteral( "customers.csv" ) ) )
+                if ( l->isVisibleTo( panel ) && l->text().contains( QStringLiteral( "File: customers.csv" ) ) )
                 {
                         fileNamed = true;
                 }
@@ -888,16 +893,19 @@ void TestDataInDesigner::fileImportListsColumnsAndNeedsAColumn()
         QVERIFY( tabs != nullptr );
         QTRY_VERIFY_WITH_TIMEOUT( tabs->tabText( 1 ).contains( QStringLiteral( "1 to map" ) ), 3000 );
 
-        // The buttons make sense for a file: Clear rows instead of Disconnect, no Settings
-        bool clearRowsShown = false;
+        // The buttons for a saved File source: Refresh, Settings..., and Unlink file
+        bool unlinkFileShown = false;
+        bool settingsShown = false;
         for ( auto* b : panel->findChildren<QPushButton*>() )
         {
                 if ( !b->isVisibleTo( panel ) ) { continue; }
-                if ( b->text() == QStringLiteral( "Clear rows" ) ) { clearRowsShown = true; }
-                QVERIFY( b->text() != QStringLiteral( "Settings..." ) );
+                if ( b->text() == QStringLiteral( "Unlink file" ) ) { unlinkFileShown = true; }
+                if ( b->text() == QStringLiteral( "Settings..." ) ) { settingsShown = true; }
+                QVERIFY( b->text() != QStringLiteral( "Clear rows" ) );
                 QVERIFY( b->text() != QStringLiteral( "Disconnect" ) );
         }
-        QVERIFY( clearRowsShown );
+        QVERIFY( unlinkFileShown );
+        QVERIFY( settingsShown );
 
         // Dragging a column onto a text object still inserts the token
         LabelEditor* editor = win.labelEditor();
@@ -916,9 +924,9 @@ void TestDataInDesigner::fileImportListsColumnsAndNeedsAColumn()
 
 
 ///
-/// Choosing a column for a field that needs one works for a file import too: the choice is
-/// kept in memory (there is no live source to save it into) and the Fill table is filled from
-/// the file rows.  Refresh re-reads the file; Clear removes the source again.
+/// Choosing a column for a File source records the choice in the saved ExternalDataSource,
+/// marks the label modified, and fills the Fill table.  Refresh re-reads the file;
+/// Unlink file clears the rows and removes the saved source.
 ///
 void TestDataInDesigner::fileImportColumnChoiceFillsRowsAndClearRemovesTheSource()
 {
@@ -944,11 +952,13 @@ void TestDataInDesigner::fileImportColumnChoiceFillsRowsAndClearRemovesTheSource
         text->setSize( Distance::pt( 150 ), Distance::pt( 24 ) );
         mdl->addObject( text );
 
-        auto* fill = win.findChild<FillView*>();
-        QVERIFY( fill != nullptr );
-        fill->setKioskSource( csvPath, QStringList() );
         win.setModel( mdl );
         win.show();
+        QCoreApplication::processEvents();
+
+        auto* fill = win.findChild<FillView*>();
+        QVERIFY( fill != nullptr );
+        QVERIFY( fill->importFile( csvPath ) );
         QCoreApplication::processEvents();
 
         auto* panel = win.contentPanel();
@@ -959,10 +969,14 @@ void TestDataInDesigner::fileImportColumnChoiceFillsRowsAndClearRemovesTheSource
         QVERIFY( !mdl->fillRows().first().contains( QStringLiteral( "price" ) ) ||
                  mdl->fillRows().first().value( QStringLiteral( "price" ) ).isEmpty() );
 
-        // The choice is recorded in the same (in-memory) column map, without a live source
+        // Choosing a column saves it into the File source and marks the label modified
+        mdl->clearModified();
+        QVERIFY( !mdl->isModified() );
         emit panel->columnChosen( QStringLiteral( "price" ), QStringLiteral( "Unit price" ) );
         QCoreApplication::processEvents();
-        QVERIFY( !mdl->externalDataSource().isValid() );
+        QCOMPARE( mdl->externalDataSource().kind, ExternalSourceKind::File );
+        QVERIFY( mdl->externalDataSource().isValid() );
+        QVERIFY( mdl->isModified() );
         QCOMPARE( mdl->externalDataSource().columnMap.value( QStringLiteral( "price" ) ),
                   QStringLiteral( "Unit price" ) );
 
@@ -997,23 +1011,25 @@ void TestDataInDesigner::fileImportColumnChoiceFillsRowsAndClearRemovesTheSource
                 QVERIFY( f.open( QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text ) );
                 QVERIFY( f.write( "C-3,7.25\n" ) > 0 );
         }
-        fill->refreshImportedFile();
+        fill->refreshExternalSource();
         QCoreApplication::processEvents();
         QCOMPARE( fill->fillRowCount(), 3 );
         QCOMPARE( mdl->fillRows().size(), 3 );
         QCOMPARE( mdl->fillRows().at( 2 ).value( QStringLiteral( "price" ) ), QStringLiteral( "7.25" ) );
         QCOMPARE( mdl->sourceRows().size(), 3 );
 
-        // Clear (what the panel's "Clear rows" runs) ends the file source
-        QVERIFY( QMetaObject::invokeMethod( fill, "onClearClicked" ) );
+        // Unlink file clears the rows and removes the saved File source
+        QVERIFY( QMetaObject::invokeMethod( fill, "onUnlinkExternalSourceClicked" ) );
         QCoreApplication::processEvents();
+        QCOMPARE( mdl->externalDataSource().kind, ExternalSourceKind::None );
+        QVERIFY( !mdl->externalDataSource().isValid() );
         QVERIFY( mdl->sourceColumns().isEmpty() );
         QVERIFY( mdl->sourceRows().isEmpty() );
         QVERIFY( mdl->fillRows().isEmpty() );
         QVERIFY( mdl->externalDataSource().columnMap.isEmpty() );
         QCOMPARE( fill->fillRowCount(), 0 );
 
-        // The Data tab offers to connect a source again.  The rebuild that notices the cleared
+        // The Data tab offers to connect a source again.  The rebuild that notices the unlinked
         // source returns the panel to the Object tab; wait for that, then open the Data tab.
         auto* tabs = panel->findChild<QTabBar*>();
         QVERIFY( tabs != nullptr );
@@ -1028,6 +1044,313 @@ void TestDataInDesigner::fileImportColumnChoiceFillsRowsAndClearRemovesTheSource
                         }
                 }
                 return false; }(), 3000 );
+}
+
+
+void TestDataInDesigner::fileSourceXmlRoundTripWithColumnChoices()
+{
+        Model model;
+        model.setTmplate( makeTemplate() );
+
+        ExternalDataSource src;
+        src.kind               = ExternalSourceKind::File;
+        src.filePath           = QStringLiteral( "/tmp/data/inventory.xlsx" );
+        src.fileFormat         = QStringLiteral( "xlsx" );
+        src.sheetName          = QStringLiteral( "Warehouse A" );
+        src.matchKeyField      = QStringLiteral( "SKU" );
+        src.refreshOnOpen      = true;
+        src.refreshBeforePrint = false;
+        src.columnMap.insert( QStringLiteral( "price" ), QStringLiteral( "Unit price" ) );
+        src.columnMap.insert( QStringLiteral( "note" ),  QString() );
+        QVERIFY( src.isValid() );
+        QVERIFY( src.credentialKey().isEmpty() );
+        QCOMPARE( src.summaryText(), QStringLiteral( "File: inventory.xlsx (Warehouse A)" ) );
+        model.setExternalDataSource( src );
+
+        QByteArray xml;
+        XmlLabelCreator::writeBuffer( &model, xml );
+        QVERIFY( xml.contains( "type=\"file\"" ) );
+        QVERIFY( xml.contains( "format=\"xlsx\"" ) );
+        QVERIFY( xml.contains( "sheet=\"Warehouse A\"" ) );
+        QVERIFY( xml.contains( "<Column" ) );
+
+        std::unique_ptr<Model> parsed( XmlLabelParser::readBuffer( xml ) );
+        QVERIFY( parsed != nullptr );
+        QCOMPARE( parsed->externalDataSource(), src );
+        QCOMPARE( parsed->externalDataSource().columnMap, src.columnMap );
+
+        // An unknown ExternalDataSource type (e.g. from a newer build) parses benignly
+        QByteArray unknownXml = xml;
+        unknownXml.replace( "type=\"file\"", "type=\"future_kind\"" );
+        std::unique_ptr<Model> parsedUnknown( XmlLabelParser::readBuffer( unknownXml ) );
+        QVERIFY( parsedUnknown != nullptr );
+        QCOMPARE( parsedUnknown->externalDataSource().kind, ExternalSourceKind::None );
+        QVERIFY( !parsedUnknown->externalDataSource().isValid() );
+}
+
+
+void TestDataInDesigner::fileSourceRelativeAndAbsolutePathResolution()
+{
+        QTemporaryDir projectDir;
+        QTemporaryDir outsideDir;
+        QVERIFY( projectDir.isValid() );
+        QVERIFY( outsideDir.isValid() );
+
+        QVERIFY( QDir( projectDir.path() ).mkpath( QStringLiteral( "sub" ) ) );
+
+        const QString sameDirCsv = projectDir.filePath( QStringLiteral( "products.csv" ) );
+        const QString subDirCsv  = projectDir.filePath( QStringLiteral( "sub/nested.tsv" ) );
+        const QString outsideCsv = outsideDir.filePath( QStringLiteral( "elsewhere.csv" ) );
+        for ( const QString& p : { sameDirCsv, subDirCsv, outsideCsv } )
+        {
+                QFile f( p );
+                QVERIFY( f.open( QIODevice::WriteOnly | QIODevice::Text ) );
+                QVERIFY( f.write( "SKU\nA-1\n" ) > 0 );
+        }
+
+        const QString labelPath = projectDir.filePath( QStringLiteral( "label.glabels" ) );
+
+        auto saveAndReadXml = [&]( const QString& dataPath, const QString& fmt ) -> QByteArray
+        {
+                Model m;
+                m.setTmplate( makeTemplate() );
+                ExternalDataSource src;
+                src.kind       = ExternalSourceKind::File;
+                src.filePath   = dataPath;
+                src.fileFormat = fmt;
+                m.setExternalDataSource( src );
+                XmlLabelCreator::writeFile( &m, labelPath );
+
+                QFile lf( labelPath );
+                if ( !lf.open( QIODevice::ReadOnly ) ) { return {}; }
+                return lf.readAll();
+        };
+
+        // 1. Same directory -> stored relative ("products.csv") and resolved on load
+        const QByteArray sameXml = saveAndReadXml( sameDirCsv, QStringLiteral( "csv" ) );
+        QVERIFY( sameXml.contains( "path=\"products.csv\"" ) );
+        std::unique_ptr<Model> loadedSame( XmlLabelParser::readFile( labelPath ) );
+        QVERIFY( loadedSame != nullptr );
+        QCOMPARE( loadedSame->externalDataSource().kind, ExternalSourceKind::File );
+        QCOMPARE( QFileInfo( loadedSame->externalDataSource().filePath ).canonicalFilePath(),
+                  QFileInfo( sameDirCsv ).canonicalFilePath() );
+
+        // 2. Subdirectory -> stored relative ("sub/nested.tsv") and resolved on load
+        const QByteArray subXml = saveAndReadXml( subDirCsv, QStringLiteral( "tsv" ) );
+        QVERIFY( subXml.contains( "path=\"sub/nested.tsv\"" ) );
+        QVERIFY( subXml.contains( "format=\"tsv\"" ) );
+        std::unique_ptr<Model> loadedSub( XmlLabelParser::readFile( labelPath ) );
+        QVERIFY( loadedSub != nullptr );
+        QCOMPARE( loadedSub->externalDataSource().fileFormat, QStringLiteral( "tsv" ) );
+        QCOMPARE( QFileInfo( loadedSub->externalDataSource().filePath ).canonicalFilePath(),
+                  QFileInfo( subDirCsv ).canonicalFilePath() );
+
+        // 3. Outside the label's folder -> stored absolute (never "../...") and resolved on load
+        const QByteArray outXml = saveAndReadXml( outsideCsv, QStringLiteral( "csv" ) );
+        QVERIFY( !outXml.contains( "path=\"../" ) );
+        std::unique_ptr<Model> loadedOut( XmlLabelParser::readFile( labelPath ) );
+        QVERIFY( loadedOut != nullptr );
+        QCOMPARE( QFileInfo( loadedOut->externalDataSource().filePath ).canonicalFilePath(),
+                  QFileInfo( outsideCsv ).canonicalFilePath() );
+}
+
+
+void TestDataInDesigner::openingLabelWithFileSourceReReadsCsvAndFillsRows()
+{
+        QTemporaryDir dir;
+        QVERIFY( dir.isValid() );
+        const QString csvPath   = dir.filePath( QStringLiteral( "items.csv" ) );
+        const QString labelPath = dir.filePath( QStringLiteral( "items.glabels" ) );
+        {
+                QFile f( csvPath );
+                QVERIFY( f.open( QIODevice::WriteOnly | QIODevice::Text ) );
+                QVERIFY( f.write( "SKU,Unit price,Qty\nA-1,9.99,2\nB-2,4.50,1\n" ) > 0 );
+        }
+
+        // Save a label with a File source and a saved column choice
+        {
+                Model toSave;
+                toSave.setTmplate( makeTemplate() );
+                auto* text = new ModelTextObject();
+                text->setText( QStringLiteral( "${SKU} ${price}" ) );
+                text->setPosition( Distance::pt( 20 ), Distance::pt( 20 ) );
+                text->setSize( Distance::pt( 150 ), Distance::pt( 24 ) );
+                toSave.addObject( text );
+
+                ExternalDataSource src;
+                src.kind       = ExternalSourceKind::File;
+                src.filePath   = csvPath;
+                src.fileFormat = QStringLiteral( "csv" );
+                src.columnMap.insert( QStringLiteral( "price" ), QStringLiteral( "Unit price" ) );
+                toSave.setExternalDataSource( src );
+                XmlLabelCreator::writeFile( &toSave, labelPath );
+        }
+
+        // Reopen the label: FillView::setModel automatically re-reads the CSV and fills rows
+        Model* loaded = XmlLabelParser::readFile( labelPath );
+        QVERIFY( loaded != nullptr );
+        QVERIFY( !loaded->isModified() );
+
+        MainWindow win;
+        win.resize( 1440, 900 );
+        win.setModel( loaded );
+        win.show();
+        QCoreApplication::processEvents();
+
+        QVERIFY( !loaded->isModified() );
+        QCOMPARE( loaded->externalDataSource().kind, ExternalSourceKind::File );
+        QCOMPARE( loaded->sourceColumns(), QStringList( { QStringLiteral( "SKU" ),
+                                                          QStringLiteral( "Unit price" ),
+                                                          QStringLiteral( "Qty" ) } ) );
+        QTRY_COMPARE_WITH_TIMEOUT( loaded->fillRows().size(), qsizetype( 2 ), 3000 );
+        QCOMPARE( loaded->fillRows().at( 0 ).value( QStringLiteral( "SKU" ) ), QStringLiteral( "A-1" ) );
+        QCOMPARE( loaded->fillRows().at( 0 ).value( QStringLiteral( "price" ) ), QStringLiteral( "9.99" ) );
+        QCOMPARE( loaded->fillRows().at( 1 ).value( QStringLiteral( "SKU" ) ), QStringLiteral( "B-2" ) );
+        QCOMPARE( loaded->fillRows().at( 1 ).value( QStringLiteral( "price" ) ), QStringLiteral( "4.50" ) );
+
+        auto* panel = win.contentPanel();
+        QVERIFY( panel != nullptr );
+        QTRY_VERIFY_WITH_TIMEOUT( [&]() {
+                for ( auto* l : panel->findChildren<QLabel*>() )
+                {
+                        if ( l->isVisibleTo( panel ) && l->text().contains( QStringLiteral( "File: items.csv" ) ) )
+                        {
+                                return true;
+                        }
+                }
+                return false; }(), 3000 );
+}
+
+
+void TestDataInDesigner::missingFileSourceShowsInlineErrorAndKeepsChoices()
+{
+        QTemporaryDir dir;
+        QVERIFY( dir.isValid() );
+        const QString csvPath   = dir.filePath( QStringLiteral( "gone.csv" ) );
+        const QString labelPath = dir.filePath( QStringLiteral( "missing.glabels" ) );
+        {
+                QFile f( csvPath );
+                QVERIFY( f.open( QIODevice::WriteOnly | QIODevice::Text ) );
+                QVERIFY( f.write( "SKU,Unit price\nA-1,9.99\n" ) > 0 );
+        }
+
+        // Save label referencing gone.csv with a saved column choice, then delete gone.csv
+        {
+                Model toSave;
+                toSave.setTmplate( makeTemplate() );
+                auto* text = new ModelTextObject();
+                text->setText( QStringLiteral( "${SKU} ${price}" ) );
+                text->setPosition( Distance::pt( 20 ), Distance::pt( 20 ) );
+                text->setSize( Distance::pt( 150 ), Distance::pt( 24 ) );
+                toSave.addObject( text );
+
+                ExternalDataSource src;
+                src.kind       = ExternalSourceKind::File;
+                src.filePath   = csvPath;
+                src.fileFormat = QStringLiteral( "csv" );
+                src.columnMap.insert( QStringLiteral( "price" ), QStringLiteral( "Unit price" ) );
+                toSave.setExternalDataSource( src );
+                XmlLabelCreator::writeFile( &toSave, labelPath );
+        }
+        QVERIFY( QFile::remove( csvPath ) );
+
+        // Opening the label must not crash or open a modal dialog; inline error is shown and choices stay
+        Model* loaded = XmlLabelParser::readFile( labelPath );
+        QVERIFY( loaded != nullptr );
+
+        MainWindow win;
+        win.resize( 1440, 900 );
+        win.setModel( loaded );
+        win.show();
+        QCoreApplication::processEvents();
+
+        QCOMPARE( loaded->externalDataSource().kind, ExternalSourceKind::File );
+        QCOMPARE( loaded->externalDataSource().columnMap.value( QStringLiteral( "price" ) ),
+                  QStringLiteral( "Unit price" ) );
+        QVERIFY( loaded->fillRows().isEmpty() );
+
+        // Inline error shown in the Data panel alongside the Settings... button
+        auto* panel = win.contentPanel();
+        QVERIFY( panel != nullptr );
+        QTRY_VERIFY_WITH_TIMEOUT( [&]() {
+                for ( auto* l : panel->findChildren<QLabel*>() )
+                {
+                        if ( l->isVisibleTo( panel )
+                             && l->text().contains( QStringLiteral( "File not found:" ) )
+                             && l->text().contains( QStringLiteral( "gone.csv" ) ) )
+                        {
+                                return true;
+                        }
+                }
+                return false; }(), 3000 );
+
+        bool settingsBtnFound = false;
+        for ( auto* b : panel->findChildren<QPushButton*>() )
+        {
+                if ( b->isVisibleTo( panel ) && b->text() == QStringLiteral( "Settings..." ) )
+                {
+                        settingsBtnFound = true;
+                }
+        }
+        QVERIFY( settingsBtnFound );
+
+        // Inline error also shown in the Fill banner
+        auto* fill = win.findChild<FillView*>();
+        QVERIFY( fill != nullptr );
+        bool bannerErrorFound = false;
+        for ( auto* l : fill->findChildren<QLabel*>() )
+        {
+                if ( l->text().contains( QStringLiteral( "File not found:" ) )
+                     && l->text().contains( QStringLiteral( "gone.csv" ) ) )
+                {
+                        bannerErrorFound = true;
+                }
+        }
+        QVERIFY( bannerErrorFound );
+
+        // Re-picking a replacement file keeps the saved column choice and fills the rows
+        const QString replacementPath = dir.filePath( QStringLiteral( "replacement.csv" ) );
+        {
+                QFile f( replacementPath );
+                QVERIFY( f.open( QIODevice::WriteOnly | QIODevice::Text ) );
+                QVERIFY( f.write( "SKU,Unit price\nX-9,12.34\n" ) > 0 );
+        }
+        QVERIFY( fill->importFile( replacementPath ) );
+        QCoreApplication::processEvents();
+        QCOMPARE( loaded->externalDataSource().columnMap.value( QStringLiteral( "price" ) ),
+                  QStringLiteral( "Unit price" ) );
+        QTRY_COMPARE_WITH_TIMEOUT( loaded->fillRows().size(), qsizetype( 1 ), 3000 );
+        QCOMPARE( loaded->fillRows().first().value( QStringLiteral( "price" ) ), QStringLiteral( "12.34" ) );
+}
+
+
+void TestDataInDesigner::oldFormatLabelWithoutExternalSourceStillLoads()
+{
+        // Save a label with no ExternalDataSource (as older versions produced) and verify it loads
+        QByteArray xml;
+        {
+                Model legacy;
+                legacy.setTmplate( makeTemplate() );
+                auto* text = new ModelTextObject();
+                text->setText( QStringLiteral( "Hello ${name}" ) );
+                legacy.addObject( text );
+                XmlLabelCreator::writeBuffer( &legacy, xml );
+        }
+        QVERIFY( !xml.contains( "ExternalDataSource" ) );
+
+        Model* loaded = XmlLabelParser::readBuffer( xml );
+        QVERIFY( loaded != nullptr );
+        QCOMPARE( loaded->externalDataSource().kind, ExternalSourceKind::None );
+        QVERIFY( !loaded->externalDataSource().isValid() );
+        QCOMPARE( loaded->objectList().size(), 1 );
+
+        MainWindow win;
+        win.resize( 1440, 900 );
+        win.setModel( loaded );
+        win.show();
+        QCoreApplication::processEvents();
+        QVERIFY( loaded->fillRows().isEmpty() );
+        QVERIFY( loaded->sourceColumns().isEmpty() );
 }
 
 
@@ -1300,13 +1623,16 @@ void TestDataInDesigner::fileImportFillsFieldsWhoseHeadersDifferInCase()
         text->setSize( Distance::pt( 150 ), Distance::pt( 24 ) );
         mdl->addObject( text );
 
-        auto* fill = win.findChild<FillView*>();
-        QVERIFY( fill != nullptr );
-        fill->setKioskSource( csvPath, QStringList() );
         win.setModel( mdl );
         win.show();
         QCoreApplication::processEvents();
 
+        auto* fill = win.findChild<FillView*>();
+        QVERIFY( fill != nullptr );
+        QVERIFY( fill->importFile( csvPath ) );
+        QCoreApplication::processEvents();
+
+        QCOMPARE( mdl->externalDataSource().kind, ExternalSourceKind::File );
         QTRY_COMPARE_WITH_TIMEOUT( mdl->fillRows().size(), qsizetype( 2 ), 3000 );
         QCOMPARE( mdl->fillRows().at( 0 ).value( QStringLiteral( "SKU" ) ), QStringLiteral( "A-1" ) );
         QCOMPARE( mdl->fillRows().at( 1 ).value( QStringLiteral( "SKU" ) ), QStringLiteral( "B-2" ) );
@@ -1345,13 +1671,16 @@ void TestDataInDesigner::droppingAColumnOnALoneFieldRebindsItForFileImportsToo()
         text->setSize( Distance::pt( 120 ), Distance::pt( 24 ) );
         mdl->addObject( text );
 
-        auto* fill = win.findChild<FillView*>();
-        QVERIFY( fill != nullptr );
-        fill->setKioskSource( csvPath, QStringList() );
         win.setModel( mdl );
         win.show();
         QCoreApplication::processEvents();
-        QVERIFY( !mdl->externalDataSource().isValid() );   // a file, not a live source
+
+        auto* fill = win.findChild<FillView*>();
+        QVERIFY( fill != nullptr );
+        QVERIFY( fill->importFile( csvPath ) );
+        QCoreApplication::processEvents();
+        QCOMPARE( mdl->externalDataSource().kind, ExternalSourceKind::File );
+        QVERIFY( mdl->externalDataSource().isValid() );
         QTRY_VERIFY_WITH_TIMEOUT( !mdl->sourceColumns().isEmpty(), 3000 );
 
         // ${price} has no column; dropping "Unit price" on it maps it instead of adding a second token

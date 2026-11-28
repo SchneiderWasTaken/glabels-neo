@@ -830,6 +830,27 @@ namespace glabels::model
                                 XmlUtil::getStringAttr( node, "auth_mode", "oauth" ) );
                         src.hasHeaderRow   = XmlUtil::getBoolAttr( node, "header_row", true );
                 }
+                else if ( src.kind == ExternalSourceKind::File )
+                {
+                        const QString rawPath = XmlUtil::getStringAttr( node, "path", "" ).trimmed();
+                        if ( !rawPath.isEmpty() )
+                        {
+                                if ( QDir::isAbsolutePath( rawPath ) || model->fileName().isEmpty() )
+                                {
+                                        src.filePath = QDir::cleanPath( rawPath );
+                                }
+                                else
+                                {
+                                        src.filePath = QDir::cleanPath( model->dir().absoluteFilePath( rawPath ) );
+                                }
+                        }
+                        src.fileFormat = XmlUtil::getStringAttr( node, "format", "" ).trimmed().toLower();
+                        if ( src.fileFormat.isEmpty() && !src.filePath.isEmpty() )
+                        {
+                                src.fileFormat = ExternalDataSource::detectFileFormat( src.filePath );
+                        }
+                        src.sheetName = XmlUtil::getStringAttr( node, "sheet", "" ).trimmed();
+                }
 
                 if ( src.isValid() )
                 {

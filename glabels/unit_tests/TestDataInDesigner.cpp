@@ -1275,3 +1275,39 @@ void TestDataInDesigner::barcodeKnowsWhetherItsDataIsValidForARow()
         QVERIFY( !barcode.isDataValidFor( bad, Variables() ) );
         QVERIFY( !barcode.isDataValidFor( empty, Variables() ) );
 }
+
+
+void TestDataInDesigner::fileImportFillsFieldsWhoseHeadersDifferInCase()
+{
+        // The panel lists "sku" as filling ${SKU}; the table must be filled the same way
+        QTemporaryDir dir;
+        QVERIFY( dir.isValid() );
+        const QString csvPath = dir.filePath( QStringLiteral( "lower.csv" ) );
+        {
+                QFile f( csvPath );
+                QVERIFY( f.open( QIODevice::WriteOnly | QIODevice::Text ) );
+                QVERIFY( f.write( "sku,unit_price,Quantity\nA-1,9.99,3\nB-2,4.50,0\n" ) > 0 );
+        }
+
+        MainWindow win;
+        win.resize( 1440, 900 );
+        auto* mdl = new Model();
+        mdl->setTmplate( makeTemplate() );
+        auto* text = new ModelTextObject();
+        text->setText( QStringLiteral( "${SKU} ${Unit price}" ) );
+        text->setPosition( Distance::pt( 20 ), Distance::pt( 20 ) );
+        text->setSize( Distance::pt( 150 ), Distance::pt( 24 ) );
+        mdl->addObject( text );
+
+        auto* fill = win.findChild<FillView*>();
+        QVERIFY( fill != nullptr );
+        fill->setKioskSource( csvPath, QStringList() );
+        win.setModel( mdl );
+        win.show();
+        QCoreApplication::processEvents();
+
+        QTRY_COMPARE_WITH_TIMEOUT( mdl->fillRows().size(), qsizetype( 2 ), 3000 );
+        QCOMPARE( mdl->fillRows().at( 0 ).value( QStringLiteral( "SKU" ) ), QStringLiteral( "A-1" ) );
+        QCOMPARE( mdl->fillRows().at( 1 ).value( QStringLiteral( "SKU" ) ), QStringLiteral( "B-2" ) );
+        QCOMPARE( mdl->fillRows().at( 0 ).value( QStringLiteral( "Unit price" ) ), QStringLiteral( "9.99" ) );
+}

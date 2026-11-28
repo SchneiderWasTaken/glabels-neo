@@ -828,6 +828,11 @@ namespace glabels::ribbon
                 refreshFieldsAndVariables();
                 mHadSource = false;
                 mAutoRowPreviewDone = false;
+                mPreviewRow = 0;
+                if ( mShowRowCheck && mShowRowCheck->isChecked() )
+                {
+                        mShowRowCheck->setChecked( false );   // also turns it off in the editor
+                }
                 mDataSignature.clear();
                 rebuildDataSection();
         }

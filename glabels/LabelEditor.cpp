@@ -1875,8 +1875,7 @@ namespace glabels
                 {
                         return QString();
                 }
-                if ( !mModel->sourceColumns().contains( field ) ||
-                     !mModel->externalDataSource().isValid() )
+                if ( !mModel->sourceColumns().contains( field ) )
                 {
                         return QString();
                 }
@@ -2042,10 +2041,27 @@ namespace glabels
 
                 const QColor warn = theme::Theme::instance().palette().warn;
 
+                // A barcode that already carries the "no column" caption does not need a second one
+                QSet<QString> needingNames;
+                for ( const auto& b : model::FieldBindings::needingColumn(
+                              model::FieldBindings::compute( *mModel, mModel->sourceColumns() ) ) )
+                {
+                        needingNames.insert( b.field );
+                }
+
                 for ( model::ModelObject* object : mModel->objectList() )
                 {
                         auto* barcode = dynamic_cast<model::ModelBarcodeObject*>( object );
                         if ( !barcode || barcode->isDataValidFor( record, mModel->variables() ) )
+                        {
+                                continue;
+                        }
+                        bool alreadyFlagged = false;
+                        for ( const QString& name : objectFieldNames( object ) )
+                        {
+                                alreadyFlagged = alreadyFlagged || needingNames.contains( name );
+                        }
+                        if ( alreadyFlagged )
                         {
                                 continue;
                         }

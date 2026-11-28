@@ -830,7 +830,7 @@ namespace glabels
                 }
 
                 QStringList names;
-                if ( mModel && mModel->externalDataSource().isValid() && !mModel->sourceColumns().isEmpty() )
+                if ( mModel && !mModel->sourceColumns().isEmpty() )
                 {
                         for ( const auto& b : model::FieldBindings::needingColumn( model::FieldBindings::compute( *mModel ) ) )
                         {
@@ -900,9 +900,19 @@ namespace glabels
                 if ( nItems == 0 )
                 {
                         // Say why, and what to do next, instead of "0 items on 1 page"
-                        desc = ( mJobsModel.rowCount() == 0 )
-                                       ? tr( "No rows yet. Refresh the data source, import a file, or add a row." )
-                                       : tr( "No rows are ticked to print. Tick Print on a row, or use Check all." );
+                        if ( mJobsModel.rowCount() == 0 )
+                        {
+                                desc = tr( "No rows yet. Refresh the data source, import a file, or add a row." );
+                        }
+                        else if ( !checkedJobs().isEmpty() )
+                        {
+                                desc = tr( "The ticked rows all have quantity 0." );
+                        }
+                        else
+                        {
+                                desc = mRibbonHosted ? tr( "No rows are ticked to print. Tick Print on a row, or use Check all." )
+                                                     : tr( "No rows are ticked to print. Tick Print on a row." );
+                        }
                 }
                 else if ( nPages <= 1 )
                 {
@@ -924,7 +934,7 @@ namespace glabels
                 pageSpin->setRange( 1, qMax( 1, nPages ) );
                 pageSpin->setEnabled( nPages > 0 );
                 pageSpin->blockSignals( false );
-                nPagesLabel->setText( QString::number( nPages ) );
+                nPagesLabel->setText( nPages > 0 ? QString::number( nPages ) : QStringLiteral( "-" ) );
 
                 bool canPrint = mJobsModel.checkedQuantity() > 0;
                 printButton->setEnabled( canPrint );
@@ -1189,6 +1199,20 @@ namespace glabels
                         {
                                 names.append( b.field );
                         }
+                        // Values typed by hand into every ticked row are fine
+                        const QList<FillJob> ticked = checkedJobs();
+                        for ( int i = names.size() - 1; i >= 0; --i )
+                        {
+                                bool anyEmpty = false;
+                                for ( const auto& job : ticked )
+                                {
+                                        anyEmpty = anyEmpty || job.values.value( names.at( i ) ).trimmed().isEmpty();
+                                }
+                                if ( !anyEmpty )
+                                {
+                                        names.removeAt( i );
+                                }
+                        }
                         if ( !names.isEmpty() )
                         {
                                 problems.append( tr( "No column for: %1. These print empty." ).arg( names.join( QStringLiteral( ", " ) ) ) );
@@ -1200,7 +1224,9 @@ namespace glabels
                 const QStringList fields = mJobsModel.fieldNames();
                 for ( const auto& job : checkedJobs() )
                 {
-                        const QList<merge::Record> records = buildRecords( QList<FillJob>{ job } );
+                        FillJob single = job;
+                        single.quantity = 1;   // one record is enough to look at
+                        const QList<merge::Record> records = buildRecords( QList<FillJob>{ single } );
                         if ( records.isEmpty() )
                         {
                                 continue;
@@ -1554,7 +1580,8 @@ namespace glabels
                 {
                         FillJob job;
                         job.quantity = normalizedQuantity( row.value( model::ColumnMatcher::quantityColumn( header, mJobsModel.fieldNames() ) ) );
-                        job.doPrint = ( row.value( model::ColumnMatcher::printFlagColumn( header, mJobsModel.fieldNames() ), "1" ) != "0" );
+                        const QString printValue = row.value( model::ColumnMatcher::printFlagColumn( header, mJobsModel.fieldNames() ), "1" ).trimmed().toLower();
+                        job.doPrint = ( printValue != "0" && printValue != "false" && printValue != "no" );
                         for ( const auto& f : mJobsModel.fieldNames() )
                         {
                                 if ( row.contains( f ) )
@@ -1574,14 +1601,9 @@ namespace glabels
                 {
                         mModel->setSourceData( header, rows );
                         mAppliedColumnMap = mModel->externalDataSource().columnMap;
-                        if ( !mAppliedColumnMap.isEmpty() )
-                        {
-                                mergeExternalRows( rows, header, QString(), true );   // ends with onFormChanged()
-                        }
-                        else
-                        {
-                                onFormChanged();
-                        }
+                        // Fill by the same rules the Data panel shows (chosen column, else same name
+                        // ignoring case and punctuation), so a column it lists as "On label" is filled
+                        mergeExternalRows( rows, header, QString(), true );   // ends with onFormChanged()
                         updateExternalSourceBanner();
                         return;
                 }

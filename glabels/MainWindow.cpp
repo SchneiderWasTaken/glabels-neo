@@ -269,6 +269,17 @@ namespace glabels
                 connect( mModel.get(), SIGNAL(sizeChanged()), this, SLOT(onLabelChanged()) );
                 connect( mModel.get(), &model::Model::mergeSourceChanged, this, [this]() { syncFieldDropButtons(); } );
                 connect( mModel.get(), &model::Model::variablesChanged, this, [this]() { syncFieldDropButtons(); } );
+                connect( mModel.get(), &model::Model::sourceDataChanged, this,
+                         [this]()
+                         {
+                                 syncFieldDropButtons();
+                                 // Rows from a file can be re-read too
+                                 if ( mHomeRefreshSourceBtn && mModel && !mModel->externalDataSource().isValid()
+                                      && !mModel->sourceColumns().isEmpty() )
+                                 {
+                                         mHomeRefreshSourceBtn->setEnabled( true );
+                                 }
+                         } );
                 connect( mModel.get(), &model::Model::externalDataSourceChanged, this, [this]() { updatePrintLiveDataNotice(); } );
                 connect( mUndoRedoModel.get(), SIGNAL(changed()), this, SLOT(onUndoRedoChanged()) );
         }
@@ -1045,7 +1056,17 @@ namespace glabels
                 mHomeRefreshSourceBtn->setIconName( QStringLiteral( "refresh-cw" ) );
                 mHomeRefreshSourceBtn->setEnabled( false );
                 connect( mHomeRefreshSourceBtn, &QAbstractButton::clicked, this,
-                         [this]() { mFillView->refreshExternalSource(); } );
+                         [this]()
+                         {
+                                 if ( mModel && !mModel->externalDataSource().isValid() && !mModel->sourceColumns().isEmpty() )
+                                 {
+                                         mFillView->refreshImportedFile();
+                                 }
+                                 else
+                                 {
+                                         mFillView->refreshExternalSource();
+                                 }
+                         } );
                 dataGrp->addWidget( mHomeRefreshSourceBtn );
 
                 // The last step of the workflow: pick rows, set quantities, print (Data > Fill)
@@ -3397,14 +3418,18 @@ namespace glabels
 
 
         ///
-        /// Rows from a file are chosen and filled on the Fill page: go there and start the import.
+        /// Choose a CSV or Excel file and bring its rows in, without leaving the page the person is on;
+        /// the columns then appear in the Data tab of the Content panel.
         ///
         void MainWindow::importRowsFromFile( bool excel )
         {
-                fileShowFillPageAction->trigger();
                 if ( QAbstractButton* button = excel ? mFillView->importExcelButton : mFillView->importCsvButton )
                 {
                         button->click();
+                }
+                if ( mModel && !mModel->sourceColumns().isEmpty() && mContentPanel )
+                {
+                        mContentPanel->revealDataSection();
                 }
         }
 

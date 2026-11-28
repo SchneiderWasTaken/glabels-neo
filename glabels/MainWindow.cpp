@@ -3365,8 +3365,15 @@ namespace glabels
                                  {
                                          src.columnMap.insert( field, column == ribbon::ContentPanel::blankColumnToken() ? QString() : column );
                                  }
+                                 const bool fileRows    = !mModel->externalDataSource().isValid();
+                                 const bool wasModified = mModel->isModified();
                                  mUndoRedoModel->checkpoint( tr( "Choose column" ) );
                                  mModel->setExternalDataSource( src );
+                                 if ( fileRows && !wasModified )
+                                 {
+                                         // Not saved in the file, so it must not ask to save the document
+                                         mModel->clearModified();
+                                 }
                          } );
 
                 connect( mContentPanel, &ribbon::ContentPanel::showRowDataToggled, this,

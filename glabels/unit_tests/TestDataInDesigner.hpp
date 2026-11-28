@@ -62,6 +62,7 @@ private slots:
         void rowPreviewStartsOnAndSamplesFollowTheRow();
         void barcodeKnowsWhetherItsDataIsValidForARow();
         void fileImportFillsFieldsWhoseHeadersDifferInCase();
+        void droppingAColumnOnALoneFieldRebindsItForFileImportsToo();
         void captureWorkflowShots();
 };
 

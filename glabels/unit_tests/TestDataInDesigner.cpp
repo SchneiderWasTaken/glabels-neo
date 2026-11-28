@@ -1321,3 +1321,44 @@ void TestDataInDesigner::fileImportFillsFieldsWhoseHeadersDifferInCase()
                 }
                 return enabledRefresh >= 2; }(), 3000 );
 }
+
+
+void TestDataInDesigner::droppingAColumnOnALoneFieldRebindsItForFileImportsToo()
+{
+        QTemporaryDir dir;
+        QVERIFY( dir.isValid() );
+        const QString csvPath = dir.filePath( QStringLiteral( "prices.csv" ) );
+        {
+                QFile f( csvPath );
+                QVERIFY( f.open( QIODevice::WriteOnly | QIODevice::Text ) );
+                QVERIFY( f.write( "SKU,Unit price\nA-1,9.99\n" ) > 0 );
+        }
+
+        MainWindow win;
+        win.resize( 1440, 900 );
+        auto* mdl = new Model();
+        mdl->setTmplate( makeTemplate() );
+        auto* text = new ModelTextObject();
+        text->setText( QStringLiteral( "${price}" ) );
+        text->setPosition( Distance::pt( 20 ), Distance::pt( 20 ) );
+        text->setSize( Distance::pt( 120 ), Distance::pt( 24 ) );
+        mdl->addObject( text );
+
+        auto* fill = win.findChild<FillView*>();
+        QVERIFY( fill != nullptr );
+        fill->setKioskSource( csvPath, QStringList() );
+        win.setModel( mdl );
+        win.show();
+        QCoreApplication::processEvents();
+        QVERIFY( !mdl->externalDataSource().isValid() );   // a file, not a live source
+        QTRY_VERIFY_WITH_TIMEOUT( !mdl->sourceColumns().isEmpty(), 3000 );
+
+        // ${price} has no column; dropping "Unit price" on it maps it instead of adding a second token
+        dropColumn( win.labelEditor(), centerOf( win.labelEditor(), text ), QStringLiteral( "Unit price" ) );
+        QTRY_COMPARE_WITH_TIMEOUT( mdl->externalDataSource().columnMap.value( "price" ), QStringLiteral( "Unit price" ), 3000 );
+        QCOMPARE( mdl->objectList().size(), 1 );
+        // The undo snapshot restores the model object, so look the text up again
+        auto* current = dynamic_cast<ModelTextObject*>( mdl->objectList().first() );
+        QVERIFY( current != nullptr );
+        QCOMPARE( current->text(), QStringLiteral( "${price}" ) );
+}

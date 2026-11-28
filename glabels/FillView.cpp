@@ -574,6 +574,11 @@ namespace glabels
                 mRibbonHosted = hosted;
                 const bool showInline = !mRibbonHosted;
 
+                // The ribbon's Printer group shows the destination: no second copy in the footer (the box
+                // stays, hidden, as the value everything reads)
+                destinationLabel->setVisible( showInline );
+                destinationCombo->setVisible( showInline );
+
                 addRowButton->setVisible( showInline );
                 removeRowButton->setVisible( showInline );
                 clearButton->setVisible( showInline );

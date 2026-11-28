@@ -215,6 +215,11 @@ namespace glabels
                         disconnect( mUndoRedoModel.get(), nullptr, this, nullptr );
                 }
 
+                // The child widgets still point at the old model and disconnect from it in their own
+                // setModel(): keep it (and its undo history) alive until they have all let go
+                std::unique_ptr<model::Model>    oldModel    = std::move( mModel );
+                std::unique_ptr<UndoRedoModel>   oldUndoRedo = std::move( mUndoRedoModel );
+
                 mModel.reset( model );
                 mUndoRedoModel = std::make_unique<UndoRedoModel>( mModel.get() );
 

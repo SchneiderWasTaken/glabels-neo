@@ -308,6 +308,9 @@ namespace glabels
                 // Reprinted rows are on the table: the linked source (kept) must not refresh over them until the
                 // person presses Refresh
                 bool                     mReprintHold{ false };
+                // The file the table's rows were last read from; if the label's File source changes under us
+                // (undo, redo) the rows are read again so table and source never disagree
+                QString                  mLoadedFilePath;
                 QByteArray               mLastPrintSignature;
                 QDateTime                mLastPrintAt;
                 QMap<QString,QString>    mAppliedColumnMap;

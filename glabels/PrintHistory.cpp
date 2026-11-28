@@ -29,6 +29,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QTextStream>
@@ -66,6 +67,8 @@ namespace glabels
                         return PrintHistory::DestinationKind::Printer;
                 }
 
+                QJsonObject jobToJson( const PrintHistory::Job& job );
+
                 // Prune `jobs` (newest first) to the cap, return true when anything was removed.
                 bool trim( QList<PrintHistory::Job>& jobs )
                 {
@@ -78,15 +81,13 @@ namespace glabels
                         int keep = 0;
                         for ( const auto& job : jobs )
                         {
-                                // A rough upper bound on the serialized size; cheap and monotonic.
-                                const qint64 rough = 512 + job.labelName.size() + job.brand.size()
-                                        + job.part.size() + job.printer.size()
-                                        + 128 * job.rows.size();
-                                if ( bytes + rough > MAX_BYTES )
+                                // The size this job takes in the file (plus its newline)
+                                const qint64 size = QJsonDocument( jobToJson( job ) ).toJson( QJsonDocument::Compact ).size() + 1;
+                                if ( keep > 0 && bytes + size > MAX_BYTES )
                                 {
-                                        break;
+                                        break;   // the newest job is always kept, however large
                                 }
-                                bytes += rough;
+                                bytes += size;
                                 ++keep;
                         }
                         if ( keep < jobs.size() )
@@ -220,13 +221,22 @@ namespace glabels
                         return;
                 }
 
+                const QString dir = QFileInfo( filePath() ).absolutePath();
+                QDir().mkpath( dir );
+
+                // Two copies of the app printing at once must not lose each other's job: the whole
+                // read-modify-write happens under a lock file
+                QLockFile lock( filePath() + QStringLiteral( ".lock" ) );
+                lock.setStaleLockTime( 15000 );
+                if ( !lock.tryLock( 5000 ) )
+                {
+                        return;
+                }
+
                 // Newest first: prepend the new job to what is on disk.
                 QList<Job> jobs = read();
                 jobs.prepend( job );
                 trim( jobs );
-
-                const QString dir = QFileInfo( filePath() ).absolutePath();
-                QDir().mkpath( dir );
 
                 QSaveFile file( filePath() );
                 if ( !file.open( QIODevice::WriteOnly | QIODevice::Text ) )
@@ -240,12 +250,19 @@ namespace glabels
                         out << QString::fromUtf8( QJsonDocument( jobToJson( j ) ).toJson( QJsonDocument::Compact ) )
                             << '\n';
                 }
-                file.commit();
+                if ( file.commit() )
+                {
+                        // It holds the printed values: readable by this account only
+                        QFile::setPermissions( filePath(), QFileDevice::ReadOwner | QFileDevice::WriteOwner );
+                }
         }
 
 
         void PrintHistory::clear()
         {
+                QLockFile lock( filePath() + QStringLiteral( ".lock" ) );
+                lock.setStaleLockTime( 15000 );
+                lock.tryLock( 5000 );
                 QFile::remove( filePath() );
         }
 

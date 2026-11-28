@@ -443,6 +443,7 @@ namespace glabels
         ///
         void FillView::setModel( model::Model* model )
         {
+                mLoadedFilePath.clear();
                 mReprintHold = false;
                 if ( mModel )
                 {
@@ -478,6 +479,30 @@ namespace glabels
                         connect( mModel, SIGNAL(changed()), this, SLOT(onModelChanged()) );
                         connect( mModel, &model::Model::externalDataSourceChanged,
                                  this, &FillView::onExternalSourceChanged );
+                        // Counters added, removed or changed: forget carried values that no longer belong
+                        connect( mModel, &model::Model::variablesChanged, this, [this]()
+                        {
+                                QMap<QString,QString> kept;
+                                bool anyCounter = false;
+                                for ( const auto& v : mModel->constVariables() )
+                                {
+                                        if ( v.increment() != model::Variable::Increment::NEVER )
+                                        {
+                                                anyCounter = true;
+                                                if ( mCarryValues.contains( v.name() ) )
+                                                {
+                                                        kept.insert( v.name(), mCarryValues.value( v.name() ) );
+                                                }
+                                        }
+                                }
+                                mCarryValues = kept;
+                                if ( !anyCounter && continueNumberingCheck && continueNumberingCheck->isChecked() )
+                                {
+                                        const QSignalBlocker blocker( continueNumberingCheck );
+                                        continueNumberingCheck->setChecked( false );
+                                }
+                                applyNumberingOverrides();
+                        } );
                 }
 
                 onModelChanged();
@@ -2051,6 +2076,7 @@ namespace glabels
                         mLastExternalRowCount = rows.size();
                         mLastExternalError.clear();
                         mAppliedColumnMap     = src.columnMap;
+                        mLoadedFilePath       = src.filePath;
 
                         mModel->setExternalDataSource( src );
                         mModel->setSourceData( header, rows );
@@ -2179,6 +2205,8 @@ namespace glabels
                         return;
                 }
 
+                mLoadedFilePath = src.filePath;   // even when it fails: no retry on every later change
+
                 QStringList header;
                 QString error;
                 const auto rows = readSourceRows( src.filePath, &header, src.fileFormat, src.sheetName, &error );
@@ -2269,6 +2297,7 @@ namespace glabels
 
         void FillView::onUnlinkExternalSourceClicked()
         {
+                mLoadedFilePath.clear();
                 if ( !mModel )
                 {
                         return;
@@ -2294,6 +2323,16 @@ namespace glabels
         void FillView::onExternalSourceChanged()
         {
                 updateExternalSourceBanner();
+
+                // Undo or redo put another file source back: read that file, so the rows match the source
+                if ( mModel && mModel->externalDataSource().kind == model::ExternalSourceKind::File
+                     && mModel->externalDataSource().isValid()
+                     && mModel->externalDataSource().filePath != mLoadedFilePath )
+                {
+                        refreshFileSource();
+                        updateUnmappedStrip();
+                        return;
+                }
 
                 // A column choice changed (in the Data panel, or by undo): fill the table again.
                 if ( mModel && mModel->externalDataSource().columnMap != mAppliedColumnMap )

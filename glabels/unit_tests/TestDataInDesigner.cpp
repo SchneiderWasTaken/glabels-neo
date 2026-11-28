@@ -1362,3 +1362,34 @@ void TestDataInDesigner::droppingAColumnOnALoneFieldRebindsItForFileImportsToo()
         QVERIFY( current != nullptr );
         QCOMPARE( current->text(), QStringLiteral( "${price}" ) );
 }
+
+
+void TestDataInDesigner::f6MovesFocusBetweenPanes()
+{
+        MainWindow win;
+        win.resize( 1440, 900 );
+        auto* mdl = new Model();
+        mdl->setTmplate( makeTemplate() );
+        win.setModel( mdl );
+        win.show();
+        QVERIFY( QTest::qWaitForWindowActive( &win ) );
+
+        auto* editor = win.labelEditor();
+        auto* panel = win.contentPanel();
+        QVERIFY( editor && panel );
+        panel->setVisible( true );
+
+        editor->setFocus();
+        QCoreApplication::processEvents();
+        QCOMPARE( QApplication::focusWidget(), static_cast<QWidget*>( editor ) );
+
+        // From the label, F6 goes to the Content panel; Shift+F6 comes back
+        QTest::keyClick( &win, Qt::Key_F6 );
+        QCoreApplication::processEvents();
+        QVERIFY( QApplication::focusWidget() != nullptr );
+        QVERIFY( panel->isAncestorOf( QApplication::focusWidget() ) || QApplication::focusWidget() == panel );
+
+        QTest::keyClick( &win, Qt::Key_F6, Qt::ShiftModifier );
+        QCoreApplication::processEvents();
+        QCOMPARE( QApplication::focusWidget(), static_cast<QWidget*>( editor ) );
+}

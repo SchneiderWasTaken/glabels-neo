@@ -46,6 +46,7 @@
 #include <QLayout>
 #include <QVBoxLayout>
 #include <QLineEdit>
+#include <QCryptographicHash>
 #include <QMessageBox>
 #include <QPrinter>
 #include <QPrinterInfo>
@@ -1182,6 +1183,48 @@ namespace glabels
         /// Print -- sends the checked rows to the printer.
         ///
         ///
+        /// What the ticked rows would print, independent of the start position: used to notice
+        /// that the same labels are about to be printed twice in a row.
+        ///
+        QByteArray FillView::printSignature() const
+        {
+                QCryptographicHash hash( QCryptographicHash::Sha1 );
+                const QStringList fields = mJobsModel.fieldNames();
+                for ( const auto& job : checkedJobs() )
+                {
+                        hash.addData( QByteArray::number( job.quantity ) );
+                        for ( const QString& f : fields )
+                        {
+                                hash.addData( job.values.value( f ).toUtf8() );
+                                hash.addData( QByteArrayView( "\x1f", 1 ) );
+                        }
+                        hash.addData( QByteArrayView( "\x1e", 1 ) );
+                }
+                return hash.result();
+        }
+
+
+        ///
+        /// A job was sent to a printer: remember what it was, and on sheet labels move "Start at
+        /// position" past the labels just used so the next job continues on the same sheet.
+        ///
+        void FillView::notePrinted( int nLabels, bool onSheets )
+        {
+                mLastPrintSignature = printSignature();
+                mLastPrintAt        = QDateTime::currentDateTime();
+
+                if ( onSheets && mModel && nLabels > 0 )
+                {
+                        const int perSheet = mModel->frame()->nLabels();
+                        if ( perSheet > 0 )
+                        {
+                                startPositionSpin->setValue( ( ( startPositionSpin->value() - 1 + nLabels ) % perSheet ) + 1 );
+                        }
+                }
+        }
+
+
+        ///
         /// Check what is about to print and let the person stop: fields with no column print empty,
         /// and a barcode whose data is not valid prints blank.  Returns false when they cancel.
         ///
@@ -1276,6 +1319,13 @@ namespace glabels
                                                  .arg( nBad ).arg( badRows.join( QStringLiteral( ", " ) ) ) );
                 }
 
+                if ( mLastPrintAt.isValid() && mJobsModel.checkedQuantity() > 0 && mLastPrintSignature == printSignature() )
+                {
+                        problems.append( tr( "These same %1 labels were already printed at %2." )
+                                                 .arg( mJobsModel.checkedQuantity() )
+                                                 .arg( mLastPrintAt.toString( QStringLiteral( "HH:mm" ) ) ) );
+                }
+
                 if ( problems.isEmpty() )
                 {
                         return true;
@@ -1319,6 +1369,7 @@ namespace glabels
                 {
                         ZplRenderer::print( mModel, printerName, 1, true );
                         model::Settings::setRecentPrinter( printerName );
+                        notePrinted( mJobsModel.checkedQuantity(), false );
                         onFormChanged();
                         return;
                 }
@@ -1332,6 +1383,7 @@ namespace glabels
                         printer.setColorMode( QPrinter::Color );
                         mRenderer.print( &printer );
                         model::Settings::setRecentPrinter( printerName );
+                        notePrinted( mJobsModel.checkedQuantity(), true );
                 }
                 else
                 {
@@ -1345,6 +1397,7 @@ namespace glabels
                                 printer.setOutputFileName( fileName );
                                 printer.setOutputFormat( QPrinter::PdfFormat );
                                 mRenderer.print( &printer );
+                                notePrinted( mJobsModel.checkedQuantity(), true );
                         }
                 }
 
@@ -1385,6 +1438,7 @@ namespace glabels
                 if ( printDialog.exec() == QDialog::Accepted )
                 {
                         mRenderer.print( &printer );
+                        notePrinted( mJobsModel.checkedQuantity(), true );
                         if ( !printer.printerName().isEmpty() )
                         {
                                 model::Settings::setRecentPrinter( printer.printerName() );
@@ -1420,6 +1474,7 @@ namespace glabels
                 }
 
                 ZplRenderer::print( mModel, printerName, 1, true );
+                notePrinted( mJobsModel.checkedQuantity(), false );
                 onFormChanged();
         }
         void FillView::loadDestinations( const QStringList& printers )

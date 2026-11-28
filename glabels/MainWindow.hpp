@@ -163,6 +163,7 @@ namespace glabels
                 void viewContentPanel( bool );
                 void addFieldAsNewText( const QString& field );
                 void importRowsFromFile( bool excel );
+                void cyclePane( bool forward );
                 void viewGrid( bool );
                 void viewMarkup( bool );
                 void viewZoomIn();

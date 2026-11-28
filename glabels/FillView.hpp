@@ -115,6 +115,14 @@ namespace glabels
                 // Number of fill rows currently staged in the jobs table.
                 int fillRowCount() const;
 
+                /// What the ticked rows would print (not the start position): two equal signatures in a row
+                /// mean the same labels are about to be printed twice.
+                QByteArray printSignature() const;
+
+                /// A job was sent to a printer: remember it and, on sheet labels, move Start at position
+                /// past the labels just used.
+                void notePrinted( int nLabels, bool onSheets );
+
                 void openExternalSourceDialog(
                         model::ExternalSourceKind preferredKind = model::ExternalSourceKind::Redash );
                 void refreshExternalSource();
@@ -256,6 +264,8 @@ namespace glabels
                 QFrame*                  mUnmappedStrip{ nullptr };
                 QLabel*                  mUnmappedLabel{ nullptr };
                 QPushButton*             mUnmappedBtn{ nullptr };
+                QByteArray               mLastPrintSignature;
+                QDateTime                mLastPrintAt;
                 QMap<QString,QString>    mAppliedColumnMap;
                 QSet<QString>            mBoundFields;
 

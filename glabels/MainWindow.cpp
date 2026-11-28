@@ -70,6 +70,7 @@
 #include "model/Settings.hpp"
 
 #include <QApplication>
+#include <QShortcut>
 #include <QComboBox>
 #include <QClipboard>
 #include <QDebug>
@@ -973,6 +974,12 @@ namespace glabels
                 populateDataTab();
                 populatePrintTab();
                 populateDeployTab();
+
+                // F6 / Shift+F6 move between the panes: ribbon, label, Content panel
+                auto* nextPane = new QShortcut( QKeySequence( Qt::Key_F6 ), this );
+                auto* prevPane = new QShortcut( QKeySequence( Qt::SHIFT | Qt::Key_F6 ), this );
+                connect( nextPane, &QShortcut::activated, this, [this]() { cyclePane( true ); } );
+                connect( prevPane, &QShortcut::activated, this, [this]() { cyclePane( false ); } );
                 populateViewTab();
                 populateHelpTab();
                 populateContextualTabs();
@@ -3423,6 +3430,55 @@ namespace glabels
                 {
                         mContentPanel->revealDataSection();   // more columns to place
                 }
+        }
+
+
+        ///
+        /// F6 / Shift+F6: move keyboard focus to the next / previous pane (ribbon, label, Content panel).
+        ///
+        void MainWindow::cyclePane( bool forward )
+        {
+                QList<QWidget*> panes;
+                panes << mRibbonBar;
+                if ( mLabelEditor && mLabelEditor->isVisible() )
+                {
+                        panes << mLabelEditor;
+                }
+                if ( mContentPanel && mContentPanel->isVisible() )
+                {
+                        panes << mContentPanel;
+                }
+                if ( panes.size() < 2 )
+                {
+                        return;
+                }
+
+                QWidget* current = QApplication::focusWidget();
+                int index = -1;
+                for ( int i = 0; i < panes.size(); ++i )
+                {
+                        if ( panes[i] == current || ( current && panes[i]->isAncestorOf( current ) ) )
+                        {
+                                index = i;
+                        }
+                }
+                const int n = static_cast<int>( panes.size() );
+                const int next = ( ( index < 0 ? 0 : index ) + ( forward ? 1 : n - 1 ) ) % n;
+
+                QWidget* target = panes[next];
+                if ( target->focusPolicy() == Qt::NoFocus )
+                {
+                        // A container: focus the first thing in it that takes focus
+                        for ( QWidget* child : target->findChildren<QWidget*>() )
+                        {
+                                if ( child->focusPolicy() != Qt::NoFocus && child->isVisibleTo( target ) && child->isEnabled() )
+                                {
+                                        target = child;
+                                        break;
+                                }
+                        }
+                }
+                target->setFocus( Qt::TabFocusReason );
         }
 
 

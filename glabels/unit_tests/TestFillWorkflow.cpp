@@ -255,3 +255,50 @@ void TestFillWorkflow::fillRowFilterHidesWithoutChangingPrint()
 
 
 QTEST_MAIN( TestFillWorkflow )
+
+
+void TestFillWorkflow::printingMovesStartPositionAndRemembersWhatWasPrinted()
+{
+        model::Model model;
+        const auto& templates = model::Db::templates();
+        if ( templates.isEmpty() )
+        {
+                QSKIP( "No templates available in this build." );
+        }
+        model.setTmplate( templates.first() );
+        const int perSheet = model.frame()->nLabels();
+        if ( perSheet < 4 )
+        {
+                QSKIP( "Needs a template with at least four labels per sheet." );
+        }
+
+        FillView fv;
+        fv.setModel( &model );
+        fv.addRowButton->click();
+        fv.addRowButton->click();
+        fv.addRowButton->click();
+
+        const QByteArray before = fv.printSignature();
+        QCOMPARE( fv.startPositionSpin->value(), 1 );
+
+        // Three labels went out on a sheet: the next job starts at the fourth position
+        fv.notePrinted( 3, true );
+        QCOMPARE( fv.startPositionSpin->value(), 4 );
+        QCOMPARE( fv.printSignature(), before );   // same rows: printing again is the same job
+
+        // Filling the sheet wraps round to the first position of the next one
+        fv.startPositionSpin->setValue( perSheet - 1 );
+        fv.notePrinted( 3, true );
+        QCOMPARE( fv.startPositionSpin->value(), 2 );
+
+        // Roll printers have no sheet, so the position is left alone
+        fv.startPositionSpin->setValue( 1 );
+        fv.notePrinted( 3, false );
+        QCOMPARE( fv.startPositionSpin->value(), 1 );
+
+        // A different set of rows is a different job
+        auto* jobsModel = qobject_cast<FillJobModel*>( fv.jobsTable->model() );
+        QVERIFY( jobsModel );
+        QVERIFY( jobsModel->setData( jobsModel->index( 0, FillJobModel::QUANTITY_COLUMN ), 5, Qt::EditRole ) );
+        QVERIFY( fv.printSignature() != before );
+}

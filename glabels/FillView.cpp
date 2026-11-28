@@ -794,7 +794,20 @@ namespace glabels
                         ? model::ExternalDataSource::detectFileFormat( path )
                         : format.trimmed().toLower();
 
-                const QString legacyId = legacyMergeId( fmt );
+                QString legacyId = legacyMergeId( fmt );
+                if ( fmt == QStringLiteral( "csv-nokeys" ) )
+                {
+                        // Spreadsheets in many countries write ';' even without a header row
+                        QFile probe( path );
+                        if ( probe.open( QIODevice::ReadOnly | QIODevice::Text ) )
+                        {
+                                const QByteArray head = probe.peek( 4096 ).split( '\n' ).value( 0 );
+                                if ( head.count( ';' ) > head.count( ',' ) )
+                                {
+                                        legacyId = QStringLiteral( "Text/Semicolon" );
+                                }
+                        }
+                }
                 if ( !legacyId.isEmpty() )
                 {
                         // Formats the old Merge dialog knew (JSON, JSON Lines, colon separated, files without a header row)
@@ -2515,12 +2528,23 @@ namespace glabels
                         startDir = mModel->dirPath();
                 }
 
-                const QString legacyFilters =
-                        tr( "JSON files (*.json);;JSON Lines files (*.jsonl *.ndjson);;"
-                            "Colon separated, names on line 1 (*.txt *.colon);;"
-                            "Colon separated, no header row (*.txt *.colon);;"
-                            "Comma separated, no header row (*.csv *.txt);;"
-                            "Tab separated, no header row (*.tsv *.txt *.tab)" );
+                // Each layout is one filter; the picked filter is matched back to its format by exact text, so a
+                // translation can never make one label look like the start of another
+                struct LayoutFilter { QString label; QString format; };
+                const QList<LayoutFilter> layouts = {
+                        { tr( "JSON files (*.json)" ),                                    QString() },
+                        { tr( "JSON Lines files (*.jsonl *.ndjson)" ),                    QString() },
+                        { tr( "Colon separated, names on line 1 (*.txt *.colon)" ),       QStringLiteral( "colon" ) },
+                        { tr( "Colon separated, no header row (*.txt *.colon)" ),         QStringLiteral( "colon-nokeys" ) },
+                        { tr( "Comma separated, no header row (*.csv *.txt)" ),           QStringLiteral( "csv-nokeys" ) },
+                        { tr( "Tab separated, no header row (*.tsv *.txt *.tab)" ),       QStringLiteral( "tsv-nokeys" ) },
+                };
+                QStringList layoutLabels;
+                for ( const auto& l : layouts )
+                {
+                        layoutLabels << l.label;
+                }
+                const QString legacyFilters = layoutLabels.join( QStringLiteral( ";;" ) );
 #ifdef GLABELS_FILL_NO_XLSX
                 const QString filter = tr( "CSV / TSV files (*.csv *.tsv);;" ) + legacyFilters + tr( ";;All files (*)" );
 #else
@@ -2539,23 +2563,14 @@ namespace glabels
                         return;
                 }
 
-                // Files without a recognisable extension need the owner's say: the filter they picked names the layout
+                // The filter they picked names the layout of files whose extension says nothing
                 QString chosenFormat;
-                if ( selectedFilter.startsWith( tr( "Colon separated, names on line 1" ) ) )
+                for ( const auto& l : layouts )
                 {
-                        chosenFormat = QStringLiteral( "colon" );
-                }
-                else if ( selectedFilter.startsWith( tr( "Colon separated, no header row" ) ) )
-                {
-                        chosenFormat = QStringLiteral( "colon-nokeys" );
-                }
-                else if ( selectedFilter.startsWith( tr( "Comma separated, no header row" ) ) )
-                {
-                        chosenFormat = QStringLiteral( "csv-nokeys" );
-                }
-                else if ( selectedFilter.startsWith( tr( "Tab separated, no header row" ) ) )
-                {
-                        chosenFormat = QStringLiteral( "tsv-nokeys" );
+                        if ( selectedFilter == l.label )
+                        {
+                                chosenFormat = l.format;
+                        }
                 }
 
                 QString error;

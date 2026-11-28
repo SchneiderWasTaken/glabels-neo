@@ -883,6 +883,8 @@ void TestFillWorkflow::fileSourceReadsTheFormatsTheOldMergeDialogKnew()
                   { "sku", "qty" }, 2, "E-5" },
                 { write( "d.csv",   "G-7,8\nH-8,9\n" ), QStringLiteral( "csv-nokeys" ),
                   { "1", "2" }, 2, "G-7" },
+                { write( "e.csv",   "I-9;10\nJ-1;11\n" ), QStringLiteral( "csv-nokeys" ),
+                  { "1", "2" }, 2, "I-9" },
         };
 
         for ( const auto& c : cases )

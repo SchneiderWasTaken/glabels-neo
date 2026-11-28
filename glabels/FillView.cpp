@@ -1601,6 +1601,12 @@ namespace glabels
                         mExternalStatusLabel->setText( status );
                         mExternalStatusLabel->setStyleSheet( QString() );
                 }
+
+                // The Data panel shows the same progress, with its Refresh button disabled while busy
+                if ( mModel && mExternalTitleLabel )
+                {
+                        emit externalStatusChanged( mExternalTitleLabel->text(), status, false, true );
+                }
         }
 
 

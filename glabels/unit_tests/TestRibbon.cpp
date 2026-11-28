@@ -24,7 +24,6 @@
 #include "AppearanceModel.hpp"
 #include "FillView.hpp"
 #include "MainWindow.hpp"
-#include "PrintView.hpp"
 #include "PropertiesView.hpp"
 #include "VariablesView.hpp"
 #include "ribbon/Backstage.hpp"
@@ -377,18 +376,6 @@ void TestRibbon::fillViewRibbonHostedVsStandalone()
                 }
         }
         QVERIFY( foundVarsIntro );
-
-        PrintView printView;
-        bool foundPrintWorkWell = false;
-        for ( QFrame* f : printView.findChildren<QFrame*>() )
-        {
-                if ( f->property( "role" ).toString() == QStringLiteral( "workWell" ) )
-                {
-                        foundPrintWorkWell = true;
-                        break;
-                }
-        }
-        QVERIFY( foundPrintWorkWell );
 }
 
 

@@ -27,7 +27,6 @@ set (glabels_sources
   LabelEditor.cpp
   MainWindow.cpp
   MergeTableModel.cpp
-  MergeView.cpp
   MiniPreviewPixmap.cpp
   NotebookUtil.cpp
   ObjectEditor.cpp
@@ -36,7 +35,6 @@ set (glabels_sources
   PrinterMonitor.cpp
   PrintHistory.cpp
   PrintHistoryDialog.cpp
-  PrintView.cpp
   PropertiesView.cpp
   Preview.cpp
   PreviewOverlayItem.cpp
@@ -76,13 +74,11 @@ set (glabels_qobject_headers
   LabelEditor.hpp
   MainWindow.hpp
   MergeTableModel.hpp
-  MergeView.hpp
   ObjectEditor.hpp
   PreferencesDialog.hpp
   PrinterMonitor.hpp
   PrintHistory.hpp
   PrintHistoryDialog.hpp
-  PrintView.hpp
   PropertiesView.hpp
   Preview.hpp
   ReportBugDialog.hpp
@@ -153,10 +149,8 @@ set (glabels_forms
   ui/AboutDialog.ui
   ui/EditVariableDialog.ui
   ui/FillView.ui
-  ui/MergeView.ui
   ui/ObjectEditor.ui
   ui/PreferencesDialog.ui
-  ui/PrintView.ui
   ui/PropertiesView.ui
   ui/SelectProductDialog.ui
   ui/StartupView.ui

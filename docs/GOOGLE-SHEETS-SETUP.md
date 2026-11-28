@@ -31,6 +31,19 @@ Enable these three APIs:
   - `https://www.googleapis.com/auth/drive.file` *(non-sensitive — avoids CASA audit)*
 - **Test users:** Add your Google accounts while in **Testing** mode (note: refresh tokens expire after 7 days in Testing mode until you click **Publish App** and finish standard brand verification).
 
+**Checklist: exactly what to paste into Google Auth Platform → Branding** (before you click **Publish App**):
+- [ ] **App name:** `gLabels Neo`
+- [ ] **User support email:** the support address you want users to see (your choice)
+- [ ] **Application home page:** `https://schneiderwastaken.github.io/glabels-neo/`. Google's review checks that this page links to the privacy policy; the footer of every page now does.
+- [ ] **Application privacy policy link:** `https://schneiderwastaken.github.io/glabels-neo/privacy/`
+- [ ] **Authorized domains:** `github.io` (see the note below)
+- [ ] **Developer contact information:** your email address. Google sends review and policy notices here.
+
+> **Note on `github.io` as an authorized domain.** `github.io` is a *public suffix* (like `.com`), so Google may refuse it. If the console rejects it, the fix is a custom domain for the site, not a different setting:
+> 1. Point a domain you control at GitHub Pages and enable HTTPS for it.
+> 2. Build the site for that domain: set `SITE_ORIGIN` to the origin (for example `https://example.org`) and `SITE_BASE` to an empty string, so the pages are served from the root. `site/build.py` documents both variables.
+> 3. In Branding, set the authorized domain to your domain (for example `example.org`), and use `https://example.org/` for the home page and `https://example.org/privacy/` for the privacy policy link.
+
 ### 4. Create the Desktop OAuth Client ID (*Credentials → Create Credentials → OAuth client ID*)
 - **Application type:** **Desktop app** (automatically allows `http://127.0.0.1:<port>/callback` loopback redirects)
 - **Name:** `gLabels Neo Desktop`

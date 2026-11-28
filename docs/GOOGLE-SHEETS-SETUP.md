@@ -1,6 +1,6 @@
 # Google Sheets OAuth & Picker Setup Guide
 
-gLabels Neo supports two ways to read live Google Sheets in **Data → Fill → Live data → Google Sheets…**:
+gLabels Neo supports two ways to read live Google Sheets, from **Home → Data → Connect → Google Sheets…** or **Print → Live data → Connect → Google Sheets…**:
 
 1. **Public link (zero setup)** — Works immediately for any spreadsheet shared as *"Anyone with the link can view"*.
 2. **Sign in with Google (any Gmail or Google Workspace user)** — Uses OAuth 2.0 (RFC 8252 loopback + PKCE) with the non-sensitive `drive.file` scope + Google Picker so any Google user can link private or Workspace spreadsheets and always print from the latest version without triggering Google's annual CASA security audit.

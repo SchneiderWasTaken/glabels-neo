@@ -437,7 +437,7 @@ text above, all deliberate:
 - **`--driver auto|system|zpl`** was added. Zebra detection is the GUI's name-based heuristic, which can misfire, so a
   script can override it. `printers` shows which printers `auto` would drive with ZPL.
 - **`--color` / `NO_COLOR` were dropped** (the tool prints no color). **`.xlsx` was dropped** from `--data`: Excel
-  reading lives in the GUI's Fill page, not in the merge backends the tool shares.
+  reading lives in the GUI's Print tab, not in the merge backends the tool shares.
 - **Relative paths in a job document** (`file`, `data` and `output`) all resolve against the document's directory.
 - **Prompts are decided by a real terminal check.** `_isatty` is true for the NUL device on Windows (so `< NUL`
   looked interactive); the tool asks for a real console, or an MSYS/mintty pseudo-terminal. `GLABELSNEO_ASSUME_TTY=1`
@@ -446,7 +446,7 @@ text above, all deliberate:
 - **A PDF on standard output** (`-o -`) keeps standard output byte-clean: the human summary goes to standard error,
   and `--format json` is refused with it (exit 2).
 - **The Zebra path renders per page.** The GUI's `ZplRenderer::renderZpl` draws one label with an *empty* merge record,
-  so the Fill page's Zebra button cannot print per-record data. The command line renders each page through
+  so the GUI's Zebra path (a Zebra destination on the Print tab, which replaced the old "Send to Zebra" button) cannot print per-record data. The command line renders each page through
   `PageRenderer` and sends one ZPL block per page. The GUI path was left as it was (it now shares the ZPL packing and
   transports with the tool).
 - **`glabels-batch-qt` stays for one release** as a separate legacy executable built from the original source

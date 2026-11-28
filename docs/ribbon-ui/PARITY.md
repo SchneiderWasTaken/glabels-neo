@@ -37,9 +37,9 @@ package are reported, not hidden.
 
 ## Label / Data / Print / Deploy
 - [ ] Label tab and page complete
-- [ ] Merge: nine formats, location, browse, reload, records, select/unselect all
+- [ ] Connect (Home > Data): CSV and Excel import, Google Sheets, Redash, Refresh, columns placed on the label
 - [ ] Variables: add, edit, delete, types, increments, step
-- [ ] Fill: every button, preview combo, destination, start position
+- [ ] Rows (Print tab): add, remove, clear, check all, preview combo, destination, start position
 - [ ] Print: range, copies, collate, groups, options, preview, system dialog
 - [ ] Deploy: every field, build, results
 
@@ -58,7 +58,7 @@ already known to draw correctly. Light and dark for each:
 Welcome (New, Browse, Recent cards), File backstage nav and Open pane, Home tab with every
 group, contextual Text / Barcode / Image / Shape (box and ellipse) / Line tabs appearing for a
 single selected object of that type (asserted by TestThemeGallery), Content panel per type,
-rulers, grid and markup drawn, Label page and tab, Data > Merge / Variables / Fill pages and
-tabs, Print page and tab, Deploy page and tab, View tab, Help tab, status bar text, and every
+rulers, grid and markup drawn, Label tab, Home > Data group, Content panel Data tab, Variables
+dialog, Print tab, Deploy tab, View tab, Help tab, status bar text, and every
 dialog d01..d11 including the kiosk window and its admin dialog. Differences from the mockups
 are listed in VISUAL-REVIEW.md.

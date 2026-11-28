@@ -1,23 +1,22 @@
 # Fill and Deploy Guide
 
 This document covers the features gLabels-neo adds to the original
-glabels-qt: the **Fill page**, **Deploy tab**, **kiosk build**, **thermal
+glabels-qt: the **Print tab** (batch rows and printing), **Deploy tab**, **kiosk build**, **thermal
 printer support**, and **custom label templates**.
 
 
-## Fill Page (the Print tab)
+## Print Tab (rows and printing)
 
-The Fill page is the **Print** tab (Ctrl+P; Ctrl+5 still works). It is an
-interactive batch table for filling and printing labels without leaving a
-print-merge workflow. There is no separate Data tab or legacy Print page any
-more: variables are edited from **Label → Variables...** (or **Manage...** in
-the Content panel), and a label made with the old Merge page brings its
-selected records in as rows the first time the Print tab opens.
+The **Print** tab (Ctrl+P; Ctrl+5 still works) is an interactive batch table
+for filling and printing labels without leaving a print-merge workflow. There
+is no separate Data tab, Merge page or Variables page: variables are edited in
+the **Variables** dialog, opened from **Label → Variables...** (Ctrl+4) or
+**Manage...** in the Content panel. A label made with the old Merge page brings
+its selected records in as rows the first time the Print tab opens.
 
 ### Print options
 
-Every option of the old Print page is in the page footer, under **Print
-options**: **Copies** (repeats the whole job), **Collated / Uncollated**,
+Every print option is in the **Print options** row: **Copies** (repeats the whole job), **Collated / Uncollated**,
 **Groups are contiguous / Groups start on a new page** (both only with more
 than one copy), **Print outlines**, **Print crop marks** and **Print in
 reverse (a mirror image)**. Defaults are one copy, collated, contiguous.
@@ -63,7 +62,7 @@ Qty,Print,Name,Price
 
 ### Live External Data Sources (Google Sheets & Redash)
 
-The Fill page can link directly to a **Google Sheet** or a **Redash** query (**Print → Live data**):
+The Print tab can link directly to a **Google Sheet** or a **Redash** query (**Print → Live data → Connect**):
 
 - **Google Sheets**:
   - **Sign in with Google** (any personal Gmail or Google Workspace account) via system browser OAuth 2.0 + PKCE and **Pick a Google Sheet…** to link private or Workspace spreadsheets and select a worksheet tab. See `docs/GOOGLE-SHEETS-SETUP.md` for one-time Google Cloud configuration.
@@ -72,33 +71,33 @@ The Fill page can link directly to a **Google Sheet** or a **Redash** query (**P
   - Paste a Redash query URL (e.g. `https://redash.company.com/queries/42`) or results URL (`.../api/queries/42/results.json?api_key=...`) to auto-fill the connection.
   - Supports both **User API keys** (live fresh execution via `POST /api/queries/{id}/results` with job polling and query parameters) and **Query API keys** (read-only latest cached results).
 - Credentials (OAuth refresh tokens and Redash API keys) are stored in the OS credential store (Windows Credential Manager, macOS Keychain, or Linux Secret Service) and are **never** written to `.glabels` project files.
-- **Refresh automatically on open** and **Refresh before printing** keep the Fill table up to date while preserving per-row `Qty`, `Print`, and any non-source columns matched by a key field.
+- **Refresh automatically when opening this project** and **Refresh latest rows before printing** keep the rows up to date while preserving per-row `Qty`, `Print`, and any non-source columns matched by a key field.
 
 ### File source (CSV / TSV / Excel)
 
-Importing a **CSV**, **TSV**, or **Excel (`.xlsx`)** file from **Home → Connect** or the **Data** section of the Content panel links it as a saved **File** source in the `.glabels` file alongside your column choices. When the file lives in or below the label's folder, its path is stored relative to the `.glabels` file so the folder can be moved together; files outside that folder are stored by absolute path. Reopening the label automatically re-reads the file and fills the table. If the file has moved or is missing, the Data panel and Fill banner show an inline `File not found: <path>` message while keeping your column choices, and **Settings…** lets you pick the file again. Use **Refresh** to re-read after editing the file, or **Unlink file** to clear the rows and remove the saved source.
+Importing a **CSV**, **TSV**, or **Excel (`.xlsx`)** file from **Home → Connect** or the **Data** section of the Content panel links it as a saved **File** source in the `.glabels` file alongside your column choices. When the file lives in or below the label's folder, its path is stored relative to the `.glabels` file so the folder can be moved together; files outside that folder are stored by absolute path. Reopening the label automatically re-reads the file and fills the table. If the file has moved or is missing, the **Data** tab of the Content panel and the banner on the Print tab show an inline `File not found: <path>` message while keeping your column choices, and **Settings…** lets you pick the file again. Use **Refresh** to re-read after editing the file, or **Unlink file** to clear the rows and remove the saved source.
 
 ### Data in the designer (Google Sheets, Redash, File)
 
 You can connect a source, choose which column fills each field, and design the label without leaving the **Home** tab.
 
-1. **Home → Data → Google Sheets… / Redash…** connects a source (the same dialog as Print → Live data).
-2. The **Data** section of the Content panel (right side of the editor) lists the source's **columns**, each with a sample value and a note: *On label*, *Not on label*, or *Fills ${field}*. The `Qty` and `Print` columns control quantity and the Print checkbox and are marked as such.
+1. **Home → Data → Connect → Google Sheets… / Redash…** connects a source (the same dialog as **Print → Live data → Connect**).
+2. The **Data** tab of the Content panel (right side of the editor, beside **Object**) lists the source's **columns**, each with a sample value and a note: *On label*, *Not on label*, or *Fills ${field}*. The `Qty` and `Print` columns control quantity and the Print checkbox and are marked as such.
 3. **Put a column on the label** by dragging it from the panel:
    - onto an empty part of the label: a new text object `${column}` appears there;
-   - onto a **text** object: the field is added to its text;
+   - onto a **text** object: the field replaces its text (hold **Shift** to add the field before or after the existing text instead);
    - onto a **barcode**: its data becomes the field;
    - onto an **image**: its file name becomes the field.
 
-   The object under the pointer is outlined while you drag. Double-click a column (or press Enter on it) to insert it into the selected object instead. One **Undo** reverses a drop.
+   The object under the pointer is outlined while you drag. Double-click a column (or press Enter on it) to insert it into the selected object instead; right-click it for **Add to label as new text**, **Insert into selected object** or **Copy ${column}**. One **Undo** reverses a drop.
 4. **Fields that need a column.** A field the label uses that no column fills (for example `${price}` when the sheet's column is *Unit price*) is listed under **Needs a column** with a drop-down. Choose the column, or **Leave blank**. A column that looks like a match is offered as **Use "Unit price"** but is never applied until you click it. Choices are saved in the `.glabels` file.
-5. **Show row data** (in the Data section) draws row N of the Fill table on the label, with ‹ › to step through rows, so you can design against real values. Turn it off to see `${field}` placeholders again.
+5. **Show row data** (on the Data tab) draws row N of the Print tab's rows on the label, with ‹ › to step through rows, so you can design against real values. Turn it off to see `${field}` placeholders again.
 6. Columns are **not** added to the label as variables any more. A column only affects the label when a field uses it.
-7. The Print tab's page shows a strip, "N label field(s) have no column", with **Choose columns…** that jumps back to the panel.
+7. The Print tab shows a strip, "N label field(s) have no column", with **Map on Home...** that takes you back to the label and its Data tab.
 
 How columns are matched to fields, in order: the column you chose, the same name, the same name ignoring case, the same name ignoring spaces, underscores and punctuation (so `${unit_price}` finds *Unit price*). Anything looser is only suggested.
 
-If the sheet has **no header row**, untick *First row is headers* in the connection dialog: the columns are then named 1, 2, 3, ... and the panel shows the first row's value under each, so you can tell them apart.
+If the sheet has **no header row**, untick *First row contains column headers* in the connection dialog: the columns are then named 1, 2, 3, ... and the panel shows the first row's value under each, so you can tell them apart.
 
 ### Print
 
@@ -171,9 +170,8 @@ all editing UI.
 
 - Label editor / object creation
 - Template designer
-- Variables page
-- Merge page
-- Properties page
+- Variables dialog
+- Label tab
 
 ### Single-file SFX packaging
 
@@ -291,6 +289,6 @@ User-defined templates show a **[Custom]** badge in the product picker
 ### Thermal label behavior
 
 Thermal templates create a 1-label-per-page layout (page size = label
-size). In the Fill table, each row prints as a separate page — exactly
+size). On the Print tab, each row prints as a separate page — exactly
 what thermal printers need. Each copy is one physical label fed through
 the printer.

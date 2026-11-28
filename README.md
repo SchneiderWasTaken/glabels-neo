@@ -59,8 +59,8 @@ so the next start is already current. See [Automatic updates](docs/AUTO-UPDATE.m
 
 ## A modern, ribbon-style editor
 
-Everything is one click away on the ribbon, grouped the way you work: **Home**, **Label**, **Data**,
-**Print**, **Deploy**, **View** and **Help**. Select an object and a matching tool tab appears
+Everything is one click away on the ribbon, grouped the way you work: **Home**, **Label**,
+**Print**, **View** and **Help** (**Deploy** appears too once you turn it on under **Preferences > Advanced**). Select an object and a matching tool tab appears
 (**Text**, **Barcode**, **Image**, **Shape**, **Line**) with its font, colour, size, position and
 shadow controls, so there is no side panel to hunt through. The **File** menu opens a full-page
 backstage for New, Open, Save and your recent projects.
@@ -114,20 +114,20 @@ Designer** walks you through a custom sheet or roll label step by step.
 
 ## Print a whole run from a spreadsheet
 
-The **Fill** page turns any label with `${FieldName}` placeholders into a batch table: one row per print
-job, a quantity, a Print checkbox, and a live preview of the sheet. Import from **CSV or Excel**, or type
-the rows in. Use **Variables** for counters and increments, and **Merge** for the classic mail-merge
-formats.
+The **Print** tab turns any label with `${FieldName}` placeholders into a batch table: one row per print
+job, a quantity, a Print checkbox, and a live preview of the sheet. Bring the rows in from **CSV or Excel**
+(**Home > Connect**), from a **Google Sheet** or **Redash** query, or type them in. Use **Variables**
+(Ctrl+4) for counters and increments.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/fill-dark.png">
-    <img src="docs/assets/readme/fill-light.png" alt="The Fill page: a table of six orders on the left and a live sheet preview of ten shipping labels on the right" width="100%">
+    <img src="docs/assets/readme/fill-light.png" alt="A table of six orders on the left and a live sheet preview of ten shipping labels on the right" width="100%">
   </picture>
 </p>
 
 Try it with the sample files in [docs/assets/samples](docs/assets/samples): open
-`shipping-label-merge.glabels`, go to **Data > Fill** and import `shipping-orders.csv`.
+`shipping-label-merge.glabels`, choose **Home > Connect > CSV file...** and open `shipping-orders.csv`, then look at the **Print** tab.
 
 
 ## Print from the command line, or from your own software
@@ -165,10 +165,10 @@ so a bad record in a big batch cannot waste half a roll of labels. The full refe
 Everything in gLabels is preserved.  Neo adds:
 
 - **A ribbon interface, themes and snapping** - described above.
-- **Fill page** (Ctrl+5) - a batch table where each row is one print job with a
+- **Print tab** (Ctrl+P) - a batch table where each row is one print job with a
   quantity, a Print checkbox and one column per `${FieldName}` in your label,
-  with a live sheet preview and CSV/Excel import/export.
-- **Deploy tab** - build a standalone, single-file kiosk executable from the
+  with a live sheet preview, CSV/Excel import (**Home > Connect**) and export (**File** menu).
+- **Deploy tab** (experimental, off until you turn it on under **Preferences > Advanced**) - build a standalone, single-file kiosk executable from the
   designer: the label layout is embedded, selected fields are locked, and the
   result runs on any Windows machine with no install.
 - **Kiosk mode** (`glabels-fill`) - a stripped-down app with only the Fill

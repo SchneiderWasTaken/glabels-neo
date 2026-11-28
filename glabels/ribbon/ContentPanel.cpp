@@ -35,12 +35,14 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDrag>
+#include <QEvent>
 #include <QFileInfo>
 #include <QKeyEvent>
 #include <QHBoxLayout>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
@@ -237,7 +239,10 @@ namespace glabels::ribbon
                                 if ( mDraggable )
                                 {
                                         setCursor( Qt::OpenHandCursor );
-                                        setToolTip( QObject::tr( "Drag onto the label, or double-click to insert ${%1}" ).arg( name ) );
+                                        // The full status ("Not on label", "Fills ${price}"...) rides along:
+                                        // the card may elide it when very tight, the tooltip never does
+                                        setToolTip( QObject::tr( "Drag onto the label, or double-click to insert ${%1}\n%2" )
+                                                       .arg( name, useText ) );
                                 }
                                 else
                                 {
@@ -379,36 +384,39 @@ namespace glabels::ribbon
                                         }
                                 }
 
-                                const int textX = 32;
+                                // The card layout is a pure function of the width: the status keeps
+                                // its full text, or moves to a small pill on the sample line
+                                const QFont nameFont   = th.uiFont( 12, 600 );
+                                const QFont statusFont = th.uiFont( 11, 500 );
+                                const QFont sampleFont = th.uiFont( 11, 400 );
+                                const ColumnCardLayout card = layoutColumnCard( width(), mName, mSample, mUseText,
+                                                                                nameFont, statusFont, sampleFont );
 
-                                // Use text (right): accent when the label uses the column, muted otherwise
-                                const QFont small = th.uiFont( 11, 500 );
-                                const QFontMetrics fmSmall( small );
-                                const int useW = qMin( fmSmall.horizontalAdvance( mUseText ) + 4, width() / 2 );
-                                p.setFont( small );
-                                p.setPen( mIsUsed ? pal.accent : pal.ink2 );
-                                p.drawText( QRect( width() - 16 - useW, 4, useW, 20 ), Qt::AlignVCenter | Qt::AlignRight,
-                                            fmSmall.elidedText( mUseText, Qt::ElideRight, useW ) );
-
-                                // Column name
-                                const QFont nameFont = th.uiFont( 12, 600 );
-                                const QFontMetrics fmName( nameFont );
-                                const int nameW = qMax( 0, width() - textX - 16 - useW - 8 );
+                                // Column name (long names elide with an ellipsis)
                                 p.setFont( nameFont );
                                 p.setPen( pal.ink );
-                                p.drawText( QRect( textX, 4, nameW, 20 ), Qt::AlignVCenter | Qt::AlignLeft,
-                                            fmName.elidedText( mName, Qt::ElideRight, nameW ) );
+                                p.drawText( card.nameRect, Qt::AlignVCenter | Qt::AlignLeft, card.nameText );
 
                                 // Sample value
-                                if ( !mSample.isEmpty() )
+                                if ( !card.sampleText.isEmpty() )
                                 {
-                                        const QFont ui = th.uiFont( 11, 400 );
-                                        const QFontMetrics fm( ui );
-                                        p.setFont( ui );
+                                        p.setFont( sampleFont );
                                         p.setPen( pal.ink2 );
-                                        p.drawText( QRect( textX, 24, width() - textX - 16, 16 ), Qt::AlignVCenter | Qt::AlignLeft,
-                                                    fm.elidedText( mSample, Qt::ElideRight, width() - textX - 16 ) );
+                                        p.drawText( card.sampleRect, Qt::AlignVCenter | Qt::AlignLeft, card.sampleText );
                                 }
+
+                                // Use text: accent when the label uses the column, muted otherwise
+                                if ( card.drawPill )
+                                {
+                                        p.setPen( Qt::NoPen );
+                                        p.setBrush( pal.tint );
+                                        p.drawRoundedRect( QRectF( card.statusRect ), 8.0, 8.0 );
+                                }
+                                p.setFont( statusFont );
+                                p.setPen( mIsUsed ? pal.accent : pal.ink2 );
+                                p.drawText( card.statusRect.adjusted( card.drawPill ? 8 : 0, 0, card.drawPill ? -8 : 0, 0 ),
+                                            Qt::AlignVCenter | ( card.drawPill ? Qt::AlignHCenter : Qt::AlignRight ),
+                                            card.statusText );
 
                                 // Bottom hairline
                                 p.setPen( pal.line );
@@ -447,6 +455,212 @@ namespace glabels::ribbon
                 };
 
 
+                ///
+                /// The scroll body of the Content panel.  Its minimum width stays 0 whatever
+                /// the rows inside need, so the QScrollArea can always fit it to the viewport:
+                /// a row that cannot shrink clips inside itself instead of pushing every
+                /// column card out of sight (bug: the card status "Not on label" was cut
+                /// to "Not on" when the body grew wider than the panel).
+                ///
+                class FitWidthBody : public QWidget
+                {
+                public:
+                        using QWidget::QWidget;
+
+                        QSize minimumSizeHint() const override
+                        {
+                                QSize s = QWidget::minimumSizeHint();
+                                s.setWidth( 0 );
+                                return s;
+                        }
+                };
+
+
+                ///
+                /// A container inside the scroll body.  Qt computes a layout's
+                /// height-for-width at its sizeHint WIDTH (see QLayout::totalSizeHint),
+                /// which is the widest row's width -- wider than the fixed 300px panel.
+                /// The container then reports (and is given) less height than its rows
+                /// really need at the panel width, and they squeeze and overlap.  Clamping
+                /// the hint to the width the panel really gives, and recomputing the
+                /// height at that width, keeps the hint honest.
+                ///
+                class FitWidthWidget : public QWidget
+                {
+                public:
+                        explicit FitWidthWidget( int maxWidth, QWidget* parent = nullptr )
+                                : QWidget( parent )
+                                , mMaxWidth( maxWidth )
+                        {
+                        }
+
+                        QSize sizeHint() const override
+                        {
+                                QSize s = QWidget::sizeHint();
+                                const int w = qMin( s.width(), mMaxWidth );
+                                if ( s.width() != w && layout() && layout()->hasHeightForWidth() )
+                                {
+                                        s = QSize( w, layout()->totalHeightForWidth( w ) );
+                                }
+                                s.setWidth( w );
+                                return s;
+                        }
+
+                        QSize minimumSizeHint() const override
+                        {
+                                QSize s = QWidget::minimumSizeHint();
+                                s.setWidth( 0 );
+                                return s;
+                        }
+
+                private:
+                        int mMaxWidth;
+                };
+
+
+                ///
+                /// A horizontal row of controls that continues on the next line when the fixed
+                /// 300px panel is too narrow for all of them (longer labels, bigger fonts), so
+                /// no control is ever cut off on the right.  The ContentPanel's viewport clamps
+                /// its body to the panel width; this row reflows instead of overflowing.
+                ///
+                class WrappingRow : public QWidget
+                {
+                public:
+                        explicit WrappingRow( QWidget* parent = nullptr )
+                                : QWidget( parent )
+                        {
+                                QSizePolicy p = sizePolicy();
+                                p.setHeightForWidth( true );
+                                setSizePolicy( p );
+                        }
+
+                        void setWidgets( const QList<QWidget*>& widgets )
+                        {
+                                mWidgets = widgets;
+                                for ( QWidget* w : widgets )
+                                {
+                                        w->setParent( this );
+                                }
+                                relayout();
+                                updateGeometry();
+                        }
+
+                        QSize sizeHint() const override
+                        {
+                                return layoutSize( width() > 0 ? width() : theme::Metrics::contentPanel - 32 );
+                        }
+
+                        QSize minimumSizeHint() const override
+                        {
+                                QSize s( 0, 0 );
+                                for ( QWidget* w : mWidgets )
+                                {
+                                        s.setWidth( qMax( s.width(), w->minimumSizeHint().width() ) );
+                                        s.setHeight( qMax( s.height(), w->minimumSizeHint().height() ) );
+                                }
+                                return s;
+                        }
+
+                        bool hasHeightForWidth() const override
+                        {
+                                return true;
+                        }
+
+                        int heightForWidth( int w ) const override
+                        {
+                                return layoutSize( w ).height();
+                        }
+
+                protected:
+                        bool event( QEvent* e ) override
+                        {
+                                if ( e->type() == QEvent::LayoutRequest )
+                                {
+                                        // A child's size hint changed (text, font): re-position
+                                        relayout();
+                                        updateGeometry();
+                                        return true;
+                                }
+                                return QWidget::event( e );
+                        }
+
+                        void resizeEvent( QResizeEvent* ) override
+                        {
+                                relayout();
+                        }
+
+                private:
+                        QSize layoutSize( int w ) const
+                        {
+                                const int spacing = 8;
+                                int x = 0, y = 0, rowH = 0;
+                                for ( QWidget* c : mWidgets )
+                                {
+                                        if ( c->isHidden() )
+                                        {
+                                                continue;
+                                        }
+                                        const int cw = qMin( c->sizeHint().width(), w );
+                                        const int ch = c->sizeHint().height();
+                                        if ( x > 0 && x + cw > w )
+                                        {
+                                                x = 0;
+                                                y += rowH + spacing;
+                                                rowH = 0;
+                                        }
+                                        x += cw + spacing;
+                                        rowH = qMax( rowH, ch );
+                                }
+                                return QSize( w, y + rowH );
+                        }
+
+                        void relayout()
+                        {
+                                const int spacing = 8;
+                                const int w = width();
+                                if ( w <= 0 )
+                                {
+                                        return;
+                                }
+                                int x = 0, y = 0, rowH = 0;
+                                for ( QWidget* c : mWidgets )
+                                {
+                                        if ( c->isHidden() )
+                                        {
+                                                continue;
+                                        }
+                                        const int cw = qMin( c->sizeHint().width(), w );
+                                        const int ch = c->sizeHint().height();
+                                        if ( x > 0 && x + cw > w )
+                                        {
+                                                x = 0;
+                                                y += rowH + spacing;
+                                                rowH = 0;
+                                        }
+                                        c->setGeometry( x, y, cw, ch );
+                                        x += cw + spacing;
+                                        rowH = qMax( rowH, ch );
+                                }
+                                const int needed = y + rowH;
+                                if ( needed > height() )
+                                {
+                                        // The wrapped rows need more room than the parent layout
+                                        // gave (it may have worked with a stale heightForWidth):
+                                        // ask for exactly this much
+                                        setMinimumHeight( needed );
+                                }
+                                else if ( minimumHeight() != 0 )
+                                {
+                                        setMinimumHeight( 0 );
+                                        updateGeometry();
+                                }
+                        }
+
+                        QList<QWidget*> mWidgets;
+                };
+
+
                 QWidget* makeSectionHeader( const QString& title,
                                             QLabel**       rightLabelOut,
                                             int            height,
@@ -471,11 +685,77 @@ namespace glabels::ribbon
                         {
                                 auto* rightLbl = new QLabel( hdr );
                                 rightLbl->setProperty( "role", QStringLiteral( "caption" ) );
+                                // The right caption (a file name, a row count) must never push the
+                                // header wider than the panel: cap it, elide at setText() time
+                                rightLbl->setMaximumWidth( 140 );
+                                rightLbl->setProperty( "elides", true );
                                 hl->addWidget( rightLbl, 0 );
                                 *rightLabelOut = rightLbl;
                         }
                         return hdr;
                 }
+        }
+
+
+        ColumnCardLayout layoutColumnCard( int            width,
+                                           const QString& name,
+                                           const QString& sample,
+                                           const QString& useText,
+                                           const QFont&   nameFont,
+                                           const QFont&   statusFont,
+                                           const QFont&   sampleFont )
+        {
+                ColumnCardLayout card;
+
+                const int left  = 32;   // grip indicator
+                const int right = 16;
+                const int gap   = 8;
+                const int avail = qMax( 0, width - left - right );
+                const int floor = qMin( 80, avail );   // the least the name keeps on the top line
+
+                const QFontMetrics fmName( nameFont );
+                const QFontMetrics fmStatus( statusFont );
+                const QFontMetrics fmSample( sampleFont );
+
+                const int statusW = fmStatus.horizontalAdvance( useText ) + 4;
+
+                if ( statusW + gap + floor <= avail )
+                {
+                        // One line: name left, status right, sample under the name.
+                        // The status keeps its full width; only the name ever elides.
+                        const int sw = qMin( statusW, avail );
+                        card.statusText = sw < statusW
+                                          ? fmStatus.elidedText( useText, Qt::ElideRight, qMax( 0, sw - 4 ) )
+                                          : useText;
+                        card.statusRect = QRect( width - right - sw, 4, sw, 20 );
+                        const int nw = qMax( 0, avail - sw - gap );
+                        card.nameText = fmName.elidedText( name, Qt::ElideRight, nw );
+                        card.nameRect = QRect( left, 4, nw, 20 );
+                        card.sampleText = sample.isEmpty() ? QString()
+                                                           : fmSample.elidedText( sample, Qt::ElideRight, avail );
+                        card.sampleRect = QRect( left, 24, avail, 16 );
+                }
+                else
+                {
+                        // Two lines: the status becomes a small pill on the sample line so it is
+                        // never truncated to fit the name; the name keeps the whole top line.
+                        // Only a status wider than the card itself ends in an ellipsis.
+                        card.statusOnSecondLine = true;
+                        card.drawPill = true;
+                        const int pillW = qMin( statusW + 16, avail );
+                        card.statusText = pillW < statusW
+                                          ? fmStatus.elidedText( useText, Qt::ElideRight, qMax( 0, pillW - 16 ) )
+                                          : useText;
+                        card.statusRect = QRect( width - right - pillW, 24, pillW, 16 );
+                        card.nameText = fmName.elidedText( name, Qt::ElideRight, avail );
+                        card.nameRect = QRect( left, 4, avail, 20 );
+                        const int sw = qMax( 0, avail - pillW - gap );
+                        card.sampleText = sample.isEmpty() ? QString()
+                                                           : fmSample.elidedText( sample, Qt::ElideRight, sw );
+                        card.sampleRect = QRect( left, 24, sw, 16 );
+                }
+
+                return card;
         }
 
 
@@ -500,6 +780,9 @@ namespace glabels::ribbon
                 mTabBar->addTab( tr( "Object" ) );
                 mTabBar->addTab( tr( "Data" ) );
                 mTabBar->setAccessibleName( tr( "Content panel section" ) );
+                // Never wider than the panel: a long "Data · N to map" label scrolls inside
+                // the bar instead of pushing the body off the fixed 300px width
+                mTabBar->setMaximumWidth( theme::Metrics::contentPanel - 1 );
                 root->addWidget( mTabBar );
 
                 // Scrollable body
@@ -509,13 +792,15 @@ namespace glabels::ribbon
                 scroll->setFrameShape( QFrame::NoFrame );
                 scroll->setHorizontalScrollBarPolicy( Qt::ScrollBarAlwaysOff );
 
-                auto* inner = new QWidget( scroll );
+                // The body never grows wider than the viewport: a row that cannot shrink
+                // clips inside itself instead of pushing every column card out of sight
+                auto* inner = new FitWidthBody( scroll );
                 auto* innerLayout = new QVBoxLayout( inner );
                 innerLayout->setContentsMargins( 0, 0, 0, 0 );
                 innerLayout->setSpacing( 0 );
 
                 // Everything about the selected object lives in one container so the tabs can swap it
-                mObjectTab = new QWidget( inner );
+                mObjectTab = new FitWidthWidget( theme::Metrics::contentPanel - 13, inner );
                 auto* objLayout = new QVBoxLayout( mObjectTab );
                 objLayout->setContentsMargins( 0, 0, 0, 0 );
                 objLayout->setSpacing( 0 );
@@ -526,7 +811,7 @@ namespace glabels::ribbon
                 mEditorStack->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Maximum );
 
                 // Page 0: Empty / Multiple selection
-                auto* emptyPage = new QWidget( mEditorStack );
+                auto* emptyPage = new FitWidthWidget( theme::Metrics::contentPanel - 13, mEditorStack );
                 auto* emptyL = new QVBoxLayout( emptyPage );
                 emptyL->setContentsMargins( 16, 12, 16, 12 );
                 auto* emptyCaption = new QLabel(
@@ -538,19 +823,19 @@ namespace glabels::ribbon
                 mEditorStack->addWidget( emptyPage );
 
                 // Page 1: Text (populated in installControls)
-                mTextPage = new QWidget( mEditorStack );
+                mTextPage = new FitWidthWidget( theme::Metrics::contentPanel - 13, mEditorStack );
                 mEditorStack->addWidget( mTextPage );
 
                 // Page 2: Barcode (populated in installControls)
-                mBarcodePage = new QWidget( mEditorStack );
+                mBarcodePage = new FitWidthWidget( theme::Metrics::contentPanel - 13, mEditorStack );
                 mEditorStack->addWidget( mBarcodePage );
 
                 // Page 3: Image (populated in installControls)
-                mImagePage = new QWidget( mEditorStack );
+                mImagePage = new FitWidthWidget( theme::Metrics::contentPanel - 13, mEditorStack );
                 mEditorStack->addWidget( mImagePage );
 
                 // Page 4: Shape (box / ellipse)
-                auto* shapePage = new QWidget( mEditorStack );
+                auto* shapePage = new FitWidthWidget( theme::Metrics::contentPanel - 13, mEditorStack );
                 auto* shapeL = new QVBoxLayout( shapePage );
                 shapeL->setContentsMargins( 16, 12, 16, 12 );
                 auto* shapeCaption = new QLabel(
@@ -562,7 +847,7 @@ namespace glabels::ribbon
                 mEditorStack->addWidget( shapePage );
 
                 // Page 5: Line
-                auto* linePage = new QWidget( mEditorStack );
+                auto* linePage = new FitWidthWidget( theme::Metrics::contentPanel - 13, mEditorStack );
                 auto* lineL = new QVBoxLayout( linePage );
                 lineL->setContentsMargins( 16, 12, 16, 12 );
                 auto* lineCaption = new QLabel(
@@ -602,7 +887,7 @@ namespace glabels::ribbon
                 fitStackToPage( mEditorStack->currentIndex() );
 
                 // Data section: the linked source, its columns, and the fields that still need one
-                mDataSection = new QWidget( inner );
+                mDataSection = new FitWidthWidget( theme::Metrics::contentPanel - 13, inner );
                 auto* dataLayout = new QVBoxLayout( mDataSection );
                 dataLayout->setContentsMargins( 0, 0, 0, 0 );
                 dataLayout->setSpacing( 0 );
@@ -616,13 +901,13 @@ namespace glabels::ribbon
                 connect( mDataTimer, &QTimer::timeout, this, &ContentPanel::rebuildDataSection );
 
                 // Fields section (hidden when merge has no keys)
-                mFieldsSection = new QWidget( inner );
+                mFieldsSection = new FitWidthWidget( theme::Metrics::contentPanel - 13, inner );
                 auto* fSecLayout = new QVBoxLayout( mFieldsSection );
                 fSecLayout->setContentsMargins( 0, 0, 0, 0 );
                 fSecLayout->setSpacing( 0 );
                 fSecLayout->addWidget( makeSectionHeader( tr( "Fields" ), &mFieldsSourceLabel, 40, false, mFieldsSection ) );
 
-                mFieldsListHost = new QWidget( mFieldsSection );
+                mFieldsListHost = new FitWidthWidget( theme::Metrics::contentPanel - 13, mFieldsSection );
                 auto* fl = new QVBoxLayout( mFieldsListHost );
                 fl->setContentsMargins( 0, 0, 0, 0 );
                 fl->setSpacing( 0 );
@@ -631,7 +916,7 @@ namespace glabels::ribbon
                 objLayout->addWidget( mFieldsSection );
 
                 // Variables section: counters and fixed values, edited on Data > Variables
-                mVariablesSection = new QWidget( inner );
+                mVariablesSection = new FitWidthWidget( theme::Metrics::contentPanel - 13, inner );
                 auto* vSecLayout = new QVBoxLayout( mVariablesSection );
                 vSecLayout->setContentsMargins( 0, 0, 0, 0 );
                 vSecLayout->setSpacing( 0 );
@@ -643,7 +928,7 @@ namespace glabels::ribbon
                 manageLink->setToolTip( tr( "Add or edit variables (Data > Variables)" ) );
                 connect( manageLink, &QLabel::linkActivated, this, &ContentPanel::manageVariablesRequested );
 
-                mVariablesListHost = new QWidget( mVariablesSection );
+                mVariablesListHost = new FitWidthWidget( theme::Metrics::contentPanel - 13, mVariablesSection );
                 auto* vl = new QVBoxLayout( mVariablesListHost );
                 vl->setContentsMargins( 0, 0, 0, 0 );
                 vl->setSpacing( 0 );
@@ -652,6 +937,8 @@ namespace glabels::ribbon
 
                 innerLayout->addStretch( 1 );
                 scroll->setWidget( inner );
+                // Hard clamp: the body follows the viewport width whatever a child's minimum is
+                scroll->viewport()->installEventFilter( this );
                 root->addWidget( scroll, 1 );
 
                 connect( mTabBar, &QTabBar::currentChanged, this, &ContentPanel::showTab );
@@ -765,8 +1052,7 @@ namespace glabels::ribbon
                         }
                         l->addWidget( mImageFileMirror );
 
-                        auto* row = new QHBoxLayout();
-                        row->setSpacing( 8 );
+                        auto* row = new WrappingRow( mImagePage );
 
                         auto* browseBtn = new QPushButton( tr( "Browse..." ), mImagePage );
                         if ( controls.imageBrowseSource )
@@ -774,7 +1060,6 @@ namespace glabels::ribbon
                                 connect( browseBtn, &QPushButton::clicked,
                                          controls.imageBrowseSource, &QPushButton::click );
                         }
-                        row->addWidget( browseBtn );
 
                         if ( controls.imageFieldButton )
                         {
@@ -789,9 +1074,9 @@ namespace glabels::ribbon
                         {
                                 mImageFieldBtn->setMenu( mImageFieldSource->menu() );
                         }
-                        row->addWidget( mImageFieldBtn );
-                        row->addStretch( 1 );
-                        l->addLayout( row );
+                        // The row wraps when the two buttons cannot share the panel width
+                        row->setWidgets( { browseBtn, mImageFieldBtn } );
+                        l->addWidget( row );
                 }
 
                 syncFieldButtons();
@@ -928,13 +1213,13 @@ namespace glabels::ribbon
         {
                 into->addWidget( makeSectionHeader( tr( "Source" ), &mDataCaption, 40, false, parent ) );
 
-                auto* body = new QWidget( parent );
+                auto* body = new FitWidthWidget( theme::Metrics::contentPanel - 45, parent );
                 auto* bl = new QVBoxLayout( body );
                 bl->setContentsMargins( 16, 10, 16, 10 );
                 bl->setSpacing( 8 );
 
                 // No source yet
-                mDataEmptyBox = new QWidget( body );
+                mDataEmptyBox = new FitWidthWidget( theme::Metrics::contentPanel - 45, body );
                 auto* el = new QVBoxLayout( mDataEmptyBox );
                 el->setContentsMargins( 0, 0, 0, 0 );
                 el->setSpacing( 8 );
@@ -944,22 +1229,16 @@ namespace glabels::ribbon
                 emptyCaption->setWordWrap( true );
                 emptyCaption->setProperty( "role", QStringLiteral( "caption" ) );
                 el->addWidget( emptyCaption );
-                auto* connectRow = new QHBoxLayout();
-                connectRow->setSpacing( 8 );
+                auto* connectRow = new WrappingRow( mDataEmptyBox );
                 auto* sheetsBtn = new QPushButton( tr( "Google Sheets..." ), mDataEmptyBox );
                 auto* redashBtn = new QPushButton( tr( "Redash..." ), mDataEmptyBox );
-                connectRow->addWidget( sheetsBtn );
-                connectRow->addWidget( redashBtn );
-                connectRow->addStretch( 1 );
-                el->addLayout( connectRow );
-                auto* fileRow = new QHBoxLayout();
-                fileRow->setSpacing( 8 );
+                connectRow->setWidgets( { sheetsBtn, redashBtn } );
+                el->addWidget( connectRow );
+                auto* fileRow = new WrappingRow( mDataEmptyBox );
                 auto* csvBtn = new QPushButton( tr( "CSV file..." ), mDataEmptyBox );
                 auto* xlsxBtn = new QPushButton( tr( "Excel file..." ), mDataEmptyBox );
-                fileRow->addWidget( csvBtn );
-                fileRow->addWidget( xlsxBtn );
-                fileRow->addStretch( 1 );
-                el->addLayout( fileRow );
+                fileRow->setWidgets( { csvBtn, xlsxBtn } );
+                el->addWidget( fileRow );
                 connect( csvBtn, &QPushButton::clicked, this, [this]() { emit importFileRequested( false ); } );
                 connect( xlsxBtn, &QPushButton::clicked, this, [this]() { emit importFileRequested( true ); } );
                 connect( sheetsBtn, &QPushButton::clicked, this,
@@ -969,7 +1248,7 @@ namespace glabels::ribbon
                 bl->addWidget( mDataEmptyBox );
 
                 // A source is linked
-                mDataSourceBox = new QWidget( body );
+                mDataSourceBox = new FitWidthWidget( theme::Metrics::contentPanel - 45, body );
                 auto* sl = new QVBoxLayout( mDataSourceBox );
                 sl->setContentsMargins( 0, 0, 0, 0 );
                 sl->setSpacing( 4 );
@@ -981,18 +1260,20 @@ namespace glabels::ribbon
                 mDataStatusLabel->setWordWrap( true );
                 sl->addWidget( mDataTitleLabel );
                 sl->addWidget( mDataStatusLabel );
-                auto* btnRow = new QHBoxLayout();
-                btnRow->setSpacing( 8 );
+                auto* btnRow = new WrappingRow( mDataSourceBox );
                 mDataRefreshBtn = new QPushButton( tr( "Refresh" ), mDataSourceBox );
                 mDataChangeBtn  = new QPushButton( tr( "Settings..." ), mDataSourceBox );
                 mDataChangeBtn->setToolTip( tr( "Change the sheet, query or sign-in" ) );
                 mDataDisconnectBtn = new QPushButton( tr( "Disconnect" ), mDataSourceBox );
                 mDataDisconnectBtn->setToolTip( tr( "Unlink this data source from the label (the label keeps its fields)" ) );
-                btnRow->addWidget( mDataRefreshBtn );
-                btnRow->addWidget( mDataChangeBtn );
-                btnRow->addWidget( mDataDisconnectBtn );
-                btnRow->addStretch( 1 );
-                sl->addLayout( btnRow );
+                for ( QPushButton* b : { mDataRefreshBtn, mDataChangeBtn, mDataDisconnectBtn } )
+                {
+                        // A touch narrower than the default padding so all three share one line
+                        // at the real panel width; WrappingRow reflows them if they cannot
+                        b->setStyleSheet( QStringLiteral( "QPushButton { padding-left: 10px; padding-right: 10px; }" ) );
+                }
+                btnRow->setWidgets( { mDataRefreshBtn, mDataChangeBtn, mDataDisconnectBtn } );
+                sl->addWidget( btnRow );
                 connect( mDataRefreshBtn, &QPushButton::clicked, this, &ContentPanel::refreshSourceRequested );
                 connect( mDataDisconnectBtn, &QPushButton::clicked, this, &ContentPanel::disconnectSourceRequested );
                 connect( mDataChangeBtn, &QPushButton::clicked, this, [this]()
@@ -1003,26 +1284,49 @@ namespace glabels::ribbon
                 } );
                 bl->addWidget( mDataSourceBox );
 
-                // Show a row's data on the label
-                mRowNavBox = new QWidget( body );
-                auto* rl = new QHBoxLayout( mRowNavBox );
+                // Show a row's data on the label.  Two narrow rows rather than one wide one,
+                // so neither the switch nor the row picker clips at the fixed 300px width.
+                mRowNavBox = new FitWidthWidget( theme::Metrics::contentPanel - 45, body );
+                auto* rlWrap = new QVBoxLayout( mRowNavBox );
+                rlWrap->setContentsMargins( 0, 0, 0, 0 );
+                rlWrap->setSpacing( 2 );
+
+                auto* rl = new QHBoxLayout();
                 rl->setContentsMargins( 0, 0, 0, 0 );
                 rl->setSpacing( 6 );
                 mShowRowCheck = new QCheckBox( tr( "Show row data" ), mRowNavBox );
                 mShowRowCheck->setToolTip( tr( "Show the values of one row on the label instead of ${field} placeholders" ) );
+                mShowRowCheck->setMaximumWidth( 255 );   // a checkbox cannot elide: bound it at huge fonts
+                rl->addWidget( mShowRowCheck );
+                rl->addStretch( 1 );
+                rlWrap->addLayout( rl );
+
                 mRowPrevBtn = new QToolButton( mRowNavBox );
                 mRowPrevBtn->setText( QStringLiteral( "‹" ) );
                 mRowPrevBtn->setAccessibleName( tr( "Previous row" ) );
+                // Glyph buttons: fixed at any font scale (the panel is 300px; the row
+                // indicator needs the room), so mark them as intentional fixed-width
+                mRowPrevBtn->setFixedWidth( 20 );
+                mRowPrevBtn->setProperty( "elides", true );
                 mRowNextBtn = new QToolButton( mRowNavBox );
                 mRowNextBtn->setText( QStringLiteral( "›" ) );
                 mRowNextBtn->setAccessibleName( tr( "Next row" ) );
+                mRowNextBtn->setFixedWidth( 20 );
+                mRowNextBtn->setProperty( "elides", true );
                 mRowLabel = new QLabel( mRowNavBox );
                 mRowLabel->setProperty( "role", QStringLiteral( "caption" ) );
-                rl->addWidget( mShowRowCheck );
-                rl->addStretch( 1 );
-                rl->addWidget( mRowPrevBtn );
-                rl->addWidget( mRowLabel );
-                rl->addWidget( mRowNextBtn );
+                mRowLabel->setMaximumWidth( 200 );
+                mRowLabel->setProperty( "elides", true );
+
+                auto* nav = new QHBoxLayout();
+                nav->setContentsMargins( 0, 0, 0, 0 );
+                nav->setSpacing( 6 );
+                nav->addStretch( 1 );
+                nav->addWidget( mRowPrevBtn );
+                nav->addWidget( mRowLabel );
+                nav->addWidget( mRowNextBtn );
+                rlWrap->addLayout( nav );
+
                 bl->addWidget( mRowNavBox );
                 connect( mShowRowCheck, &QCheckBox::toggled, this, [this]( bool on )
                 {
@@ -1041,6 +1345,8 @@ namespace glabels::ribbon
 
                 // The last step of the workflow, always one click away
                 mRowsPrintBtn = new QPushButton( tr( "Rows and print →" ), body );
+                mRowsPrintBtn->setProperty( "elides", true );
+                mRowsPrintBtn->setMaximumWidth( 255 );   // bounded for bigger fonts
                 mRowsPrintBtn->setToolTip( tr( "Choose rows, set quantities and print (Data > Fill)" ) );
                 bl->addWidget( mRowsPrintBtn );
                 connect( mRowsPrintBtn, &QPushButton::clicked, this, &ContentPanel::rowsAndPrintRequested );
@@ -1051,9 +1357,11 @@ namespace glabels::ribbon
                 mNeedsHeader = new QLabel( parent );
                 mNeedsHeader->setProperty( "role", QStringLiteral( "caption" ) );
                 mNeedsHeader->setContentsMargins( 16, 4, 16, 4 );
+                mNeedsHeader->setMaximumWidth( 260 );
+                mNeedsHeader->setProperty( "elides", true );
                 into->addWidget( mNeedsHeader );
 
-                mNeedsHost = new QWidget( parent );
+                mNeedsHost = new FitWidthWidget( theme::Metrics::contentPanel - 45, parent );
                 auto* nl = new QVBoxLayout( mNeedsHost );
                 nl->setContentsMargins( 16, 0, 16, 8 );
                 nl->setSpacing( 6 );
@@ -1063,9 +1371,11 @@ namespace glabels::ribbon
                 mColumnsHeader = new QLabel( tr( "Columns" ), parent );
                 mColumnsHeader->setProperty( "role", QStringLiteral( "caption" ) );
                 mColumnsHeader->setContentsMargins( 16, 6, 16, 4 );
+                mColumnsHeader->setMaximumWidth( 260 );
+                mColumnsHeader->setProperty( "elides", true );
                 into->addWidget( mColumnsHeader );
 
-                mColumnsHost = new QWidget( parent );
+                mColumnsHost = new FitWidthWidget( theme::Metrics::contentPanel - 45, parent );
                 auto* cl = new QVBoxLayout( mColumnsHost );
                 cl->setContentsMargins( 0, 0, 0, 0 );
                 cl->setSpacing( 0 );
@@ -1078,6 +1388,8 @@ namespace glabels::ribbon
                 mMappedToggle->setCursor( Qt::PointingHandCursor );
                 mMappedToggle->setProperty( "role", QStringLiteral( "caption" ) );
                 mMappedToggle->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );
+                mMappedToggle->setMaximumWidth( theme::Metrics::contentPanel - 13 );
+                mMappedToggle->setProperty( "elides", true );   // the trailing "(N)" may elide
                 into->addWidget( mMappedToggle );
                 connect( mMappedToggle, &QToolButton::clicked, this, [this]()
                 {
@@ -1086,7 +1398,7 @@ namespace glabels::ribbon
                         rebuildDataSection();
                 } );
 
-                mMappedHost = new QWidget( parent );
+                mMappedHost = new FitWidthWidget( theme::Metrics::contentPanel - 45, parent );
                 auto* ml = new QVBoxLayout( mMappedHost );
                 ml->setContentsMargins( 16, 0, 16, 8 );
                 ml->setSpacing( 6 );
@@ -1128,7 +1440,9 @@ namespace glabels::ribbon
                                 rowText += QStringLiteral( " · " ) + QFontMetrics( mRowLabel->font() ).elidedText( who, Qt::ElideRight, 90 );
                         }
                 }
-                mRowLabel->setText( rowText );
+                // Elided to a budget the row picker can always afford at the panel width
+                // ("Row 1 of 2 · A-1" and the like stay complete in normal fonts)
+                mRowLabel->setText( QFontMetrics( mRowLabel->font() ).elidedText( rowText, Qt::ElideRight, 200 ) );
                 mRowLabel->setEnabled( on && n > 0 );
         }
 
@@ -1315,7 +1629,9 @@ namespace glabels::ribbon
                         cl->addWidget( chipRow );
                 }
                 mColumnsHeader->setVisible( nShown > 0 );
-                mColumnsHeader->setText( tr( "Columns · drag onto the label" ) );
+                mColumnsHeader->setText( QFontMetrics( mColumnsHeader->font() )
+                                                 .elidedText( tr( "Columns · drag onto the label" ),
+                                                              Qt::ElideRight, 250 ) );
                 mColumnsHost->setVisible( nShown > 0 );
 
                 // Fields that still need a column
@@ -1332,23 +1648,29 @@ namespace glabels::ribbon
                 mNeedsHost->setVisible( showNeeds );
                 if ( showNeeds )
                 {
-                        mNeedsHeader->setText( tr( "Needs a column (%1)" ).arg( needs.size() ) );
+                        mNeedsHeader->setText( QFontMetrics( mNeedsHeader->font() )
+                                                       .elidedText( tr( "Needs a column (%1)" ).arg( needs.size() ),
+                                                                    Qt::ElideRight, 250 ) );
                         auto* nl = qobject_cast<QVBoxLayout*>( mNeedsHost->layout() );
                         for ( const auto& b : needs )
                         {
-                                auto* row = new QWidget( mNeedsHost );
+                                auto* row = new FitWidthWidget( theme::Metrics::contentPanel - 77, mNeedsHost );
                                 auto* rowL = new QVBoxLayout( row );
                                 rowL->setContentsMargins( 0, 0, 0, 0 );
                                 rowL->setSpacing( 4 );
 
                                 auto* line = new QHBoxLayout();
                                 line->setSpacing( 8 );
-                                auto* chip = new QLabel( QStringLiteral( "${%1}" ).arg( b.field ), row );
+                                auto* chip = new QLabel( row );
                                 chip->setFont( theme::Theme::instance().monoFont( 12 ) );
                                 chip->setStyleSheet( QStringLiteral( "QLabel { color: %1; background: %2; border-radius: 6px; padding: 3px 8px; }" )
                                                      .arg( theme::Theme::instance().palette().accent.name(),
                                                            theme::Theme::instance().palette().tint.name() ) );
-                                chip->setMaximumWidth( 120 );
+                                chip->setMaximumWidth( 104 );
+                                chip->setProperty( "elides", true );
+                                // A long field name elides inside the chip; the tooltip keeps it all
+                                chip->setText( QFontMetrics( chip->font() ).elidedText(
+                                                       QStringLiteral( "${%1}" ).arg( b.field ), Qt::ElideRight, 80 ) );
                                 chip->setToolTip( QStringLiteral( "${%1}" ).arg( b.field ) );
                                 line->addWidget( chip );
 
@@ -1365,7 +1687,7 @@ namespace glabels::ribbon
                                 combo->insertSeparator( combo->count() );
                                 combo->addItem( tr( "Leave blank" ), blankColumnToken() );
                                 combo->setSizeAdjustPolicy( QComboBox::AdjustToMinimumContentsLengthWithIcon );
-                                combo->setMinimumContentsLength( 8 );
+                                combo->setMinimumContentsLength( 4 );
                                 line->addWidget( combo, 1 );
                                 rowL->addLayout( line );
 
@@ -1381,10 +1703,16 @@ namespace glabels::ribbon
 
                                 if ( b.match.kind == model::ColumnMatch::Kind::Suggested )
                                 {
-                                        auto* use = new QPushButton( tr( "Use “%1”" ).arg( b.match.column ), row );
+                                        // The suggested column name can be far wider than the panel:
+                                        // elide the label, keep the full text in the tooltip
+                                        const QString suggestedShort = QFontMetrics( row->font() ).elidedText( b.match.column, Qt::ElideRight, 150 );
+                                        auto* use = new QPushButton( tr( "Use “%1”" ).arg( suggestedShort ), row );
                                         use->setFlat( true );
                                         use->setCursor( Qt::PointingHandCursor );
-                                        use->setToolTip( tr( "This column looks like a match for %1" ).arg( b.field ) );
+                                        use->setToolTip( tr( "This column looks like a match for %1: %2" )
+                                                             .arg( b.field, b.match.column ) );
+                                        use->setProperty( "elides", true );
+                                        use->setMaximumWidth( 240 );
                                         use->setStyleSheet( QStringLiteral( "QPushButton { color: %1; text-align: left; border: none; padding: 0 2px; }" )
                                                             .arg( theme::Theme::instance().palette().accent.name() ) );
                                         const QString suggested = b.match.column;
@@ -1399,6 +1727,8 @@ namespace glabels::ribbon
                 }
 
                 // Fields already pointed at a column (or left blank): change them or go back to automatic
+                // The toggle keeps the words "Fields you mapped" readable: only the trailing
+                // "(N)" ever yields to the ellipsis when the panel is tight
                 QList<model::FieldBinding> mapped;
                 for ( const auto& b : bindings )
                 {
@@ -1412,21 +1742,32 @@ namespace glabels::ribbon
                 mMappedHost->setVisible( showMapped && mMappedOpen );
                 if ( showMapped )
                 {
-                        mMappedToggle->setText( ( mMappedOpen ? QStringLiteral( "▾ " ) : QStringLiteral( "▸ " ) )
-                                                + tr( "Fields you mapped (%1)" ).arg( mapped.size() ) );
+                        const QFontMetrics toggleFm( mMappedToggle->font() );
+                        const QString toggleCore = ( mMappedOpen ? QStringLiteral( "▾ " ) : QStringLiteral( "▸ " ) )
+                                                   + tr( "Fields you mapped" );
+                        const QString toggleTail = QStringLiteral( " (%1)" ).arg( mapped.size() );
+                        const int coreW = toggleFm.horizontalAdvance( toggleCore );
+                        const int fullW = coreW + toggleFm.horizontalAdvance( toggleTail );
+                        mMappedToggle->setText( fullW <= 250
+                                                ? toggleCore + toggleTail
+                                                : toggleCore + toggleFm.elidedText( toggleTail, Qt::ElideRight,
+                                                                                     qMax( 0, 250 - coreW ) ) );
                         mMappedToggle->setAccessibleName( tr( "Fields you mapped, %1" ).arg( mapped.size() ) );
                         auto* ml = qobject_cast<QVBoxLayout*>( mMappedHost->layout() );
                         for ( const auto& b : mapped )
                         {
                                 auto* line = new QHBoxLayout();
                                 line->setSpacing( 8 );
-                                auto* row = new QWidget( mMappedHost );
+                                auto* row = new FitWidthWidget( theme::Metrics::contentPanel - 77, mMappedHost );
                                 row->setLayout( line );
                                 line->setContentsMargins( 0, 0, 0, 0 );
 
-                                auto* chip = new QLabel( QStringLiteral( "${%1}" ).arg( b.field ), row );
+                                auto* chip = new QLabel( row );
                                 chip->setFont( theme::Theme::instance().monoFont( 12 ) );
-                                chip->setMaximumWidth( 110 );
+                                chip->setMaximumWidth( 96 );
+                                chip->setProperty( "elides", true );
+                                chip->setText( QFontMetrics( chip->font() ).elidedText(
+                                                       QStringLiteral( "${%1}" ).arg( b.field ), Qt::ElideRight, 80 ) );
                                 chip->setToolTip( QStringLiteral( "${%1}" ).arg( b.field ) );
                                 line->addWidget( chip );
 
@@ -1446,7 +1787,7 @@ namespace glabels::ribbon
                                                                                                                  : b.match.column );
                                 combo->setCurrentIndex( cur >= 0 ? cur : 0 );
                                 combo->setSizeAdjustPolicy( QComboBox::AdjustToMinimumContentsLengthWithIcon );
-                                combo->setMinimumContentsLength( 8 );
+                                combo->setMinimumContentsLength( 4 );
                                 line->addWidget( combo, 1 );
 
                                 const QString field = b.field;
@@ -1464,7 +1805,12 @@ namespace glabels::ribbon
 
                 // The way forward: choose rows, set quantities, print
                 mRowsPrintBtn->setVisible( hasSource || nRows > 0 );
-                mRowsPrintBtn->setText( nRows > 0 ? tr( "Rows and print (%1) →" ).arg( rowsText( nRows ) ) : tr( "Rows and print →" ) );
+                const QString rowsPrintLabel = nRows > 0 ? tr( "Rows and print (%1) →" ).arg( rowsText( nRows ) )
+                                                        : tr( "Rows and print →" );
+                mRowsPrintBtn->setText( QFontMetrics( mRowsPrintBtn->font() )
+                                                 .elidedText( rowsPrintLabel, Qt::ElideRight, 215 ) );
+
+                fitScrollBody();
         }
 
 
@@ -1512,6 +1858,8 @@ namespace glabels::ribbon
                         const bool editable = ( kind == SelectionKind::Text || kind == SelectionKind::Barcode || kind == SelectionKind::Image );
                         mTabBar->setCurrentIndex( ( editable || !mHadSource ) ? TAB_OBJECT : TAB_DATA );
                 }
+
+                fitScrollBody();
         }
 
 
@@ -1556,7 +1904,10 @@ namespace glabels::ribbon
                 }
                 else
                 {
-                        mFieldsSourceLabel->setText( QFileInfo( merge->source() ).fileName() );
+                        // A long file name elides inside the header; the header stays 300px wide
+                        mFieldsSourceLabel->setText( QFontMetrics( mFieldsSourceLabel->font() )
+                                                             .elidedText( QFileInfo( merge->source() ).fileName(),
+                                                                          Qt::ElideRight, 120 ) );
                         const auto& records = merge->recordList();
                         const merge::Record* firstRec = records.isEmpty() ? nullptr : &records.first();
 
@@ -1606,6 +1957,7 @@ namespace glabels::ribbon
                 }
 
                 syncFieldButtons();
+                fitScrollBody();
         }
 
 
@@ -1661,6 +2013,58 @@ namespace glabels::ribbon
                 mDataSignature.clear();
                 rebuildDataSection();
                 update();
+        }
+
+
+        bool ContentPanel::eventFilter( QObject* watched, QEvent* event )
+        {
+                // Keep the scroll body exactly as wide as the viewport (the vertical scrollbar
+                // takes 12px when it appears) and as tall as its content really needs
+                if ( mScroll && event->type() == QEvent::Resize && watched == mScroll->viewport() )
+                {
+                        if ( QWidget* body = mScroll->widget() )
+                        {
+                                body->setFixedWidth( mScroll->viewport()->width() );
+                        }
+                        fitScrollBody();
+                }
+                return QWidget::eventFilter( watched, event );
+        }
+
+
+        ///
+        /// Fit the scroll body to the viewport width and to its content's real height.
+        /// QScrollArea only re-computes the body when the viewport resizes, but this panel
+        /// rebuilds its rows on a timer and their height-for-width changes: without this,
+        /// the body keeps a stale height and the rows squeeze or overflow it.  The layout
+        /// is invalidated first so the heights come from the current rows, not from cached
+        /// size hints that predate the last rebuild.
+        ///
+        void ContentPanel::fitScrollBody()
+        {
+                if ( !mScroll || !mScroll->widget() )
+                {
+                        return;
+                }
+                QWidget* body = mScroll->widget();
+                QLayout* layout = body->layout();
+                if ( layout )
+                {
+                        layout->invalidate();   // activate() re-reads every nested item's hint
+                }
+                const int w = mScroll->viewport()->width();
+                const int needed = body->heightForWidth( w );   // -1 without a layout
+                const int h = qMax( mScroll->viewport()->height(),
+                                    qMax( body->minimumSizeHint().height(),
+                                          needed > 0 ? needed : 0 ) );
+                if ( body->width() != w || body->height() != h )
+                {
+                        body->resize( w, h );   // Resize runs the layout chain synchronously
+                }
+                else if ( layout )
+                {
+                        layout->activate();
+                }
         }
 
 

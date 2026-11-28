@@ -158,3 +158,14 @@ target_include_directories (TestUiStates PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries (TestUiStates glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
 add_test (NAME UiStates COMMAND TestUiStates)
 set_tests_properties (UiStates PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+#=======================================
+# Test layout geometry: Content panel card clipping, the LayoutAssertions harness
+# over every Content panel state (both themes, bigger fonts) and the Home tab
+#=======================================
+qt6_wrap_cpp (TestLayoutGeometry_moc_sources TestLayoutGeometry.hpp)
+add_executable (TestLayoutGeometry TestLayoutGeometry.cpp ${TestLayoutGeometry_moc_sources})
+target_include_directories (TestLayoutGeometry PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries (TestLayoutGeometry glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
+add_test (NAME LayoutGeometry COMMAND TestLayoutGeometry)
+set_tests_properties (LayoutGeometry PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

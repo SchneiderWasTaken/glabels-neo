@@ -27,13 +27,16 @@
 #include "model/ExternalDataSource.hpp"
 #include "model/Model.hpp"
 
+#include <QFont>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QRect>
 #include <QStackedWidget>
 #include <QWidget>
 
 class QCheckBox;
+class QEvent;
 class QVBoxLayout;
 class QScrollArea;
 class QTabBar;
@@ -45,6 +48,41 @@ namespace glabels::ribbon
 {
 
         class RibbonDropButton;
+
+        ///
+        /// Layout of one column card in the Content panel's Data tab: where the column
+        /// name, the sample value and the status ("On label", "Not on label",
+        /// "Fills ${price}", "Quantity"...) are drawn at a given card width.
+        ///
+        /// A pure function of the inputs, so unit tests can pin the anti-clipping rules:
+        /// the status keeps its full text when it fits, moves to a small pill on the
+        /// sample line when the top line is tight, and is only ever elided with an
+        /// ellipsis -- never cut mid-word.  Long names elide.
+        ///
+        struct ColumnCardLayout
+        {
+                bool    statusOnSecondLine{ false };   // status moved to a pill under the name
+                bool    drawPill{ false };             // paint a rounded pill behind the status
+                QRect   nameRect;
+                QString nameText;                      // the full name, or ends with an ellipsis
+                QRect   sampleRect;
+                QString sampleText;                   // the sample, or ends with an ellipsis
+                QRect   statusRect;
+                QString statusText;                    // the full status, or ends with an ellipsis
+        };
+
+        ///
+        /// Compute the card layout for a card `width` device-independent pixels wide.
+        /// When name and status cannot share the top line, the status becomes a small
+        /// pill on the sample line instead of being truncated.
+        ///
+        ColumnCardLayout layoutColumnCard( int            width,
+                                           const QString& name,
+                                           const QString& sample,
+                                           const QString& useText,
+                                           const QFont&   nameFont,
+                                           const QFont&   statusFont,
+                                           const QFont&   sampleFont );
 
         ///
         /// Right-hand 300px Content panel (SPEC 6.5).
@@ -130,6 +168,7 @@ namespace glabels::ribbon
 
         protected:
                 void paintEvent( QPaintEvent* event ) override;
+                bool eventFilter( QObject* watched, QEvent* event ) override;
 
         private slots:
                 void refreshFieldsAndVariables();
@@ -144,6 +183,7 @@ namespace glabels::ribbon
                 void showTab( int index );
                 void updateTabBadge( int nNeedingColumn );
                 void updateRowNav();
+                void fitScrollBody();
 
                 model::Model*   mModel{ nullptr };
                 SelectionKind   mSelectionKind{ SelectionKind::None };

@@ -59,6 +59,7 @@ private slots:
         void fileImportListsColumnsAndNeedsAColumn();
         void fileImportColumnChoiceFillsRowsAndClearRemovesTheSource();
 
+        void rowPreviewStartsOnAndSamplesFollowTheRow();
         void captureWorkflowShots();
 };
 

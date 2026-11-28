@@ -844,9 +844,9 @@ void TestDataInDesigner::fileImportListsColumnsAndNeedsAColumn()
         QTRY_VERIFY_WITH_TIMEOUT( rowFor( QStringLiteral( "SKU" ) ) != nullptr, 3000 );
         QVERIFY( rowFor( QStringLiteral( "Unit price" ) ) != nullptr );
         QVERIFY( rowFor( QStringLiteral( "Notes" ) ) != nullptr );
-        QCOMPARE( rowFor( QStringLiteral( "SKU" ) )->accessibleName(), QStringLiteral( "Column SKU, On label" ) );
+        QCOMPARE( rowFor( QStringLiteral( "SKU" ) )->accessibleName(), QStringLiteral( "Column SKU, sample A-1, On label" ) );
         QCOMPARE( rowFor( QStringLiteral( "Unit price" ) )->accessibleName(),
-                  QStringLiteral( "Column Unit price, Not on label" ) );
+                  QStringLiteral( "Column Unit price, sample 9.99, Not on label" ) );
 
         // The panel says which file the rows came from
         bool fileNamed = false;
@@ -1185,4 +1185,74 @@ void TestDataInDesigner::panelTabsFollowSelectionAndMappingsCanBeChanged()
         combo->setCurrentIndex( reset );
         QMetaObject::invokeMethod( combo, "activated", Q_ARG( int, reset ) );
         QTRY_VERIFY_WITH_TIMEOUT( !mdl->externalDataSource().columnMap.contains( "price" ), 3000 );
+}
+
+
+void TestDataInDesigner::rowPreviewStartsOnAndSamplesFollowTheRow()
+{
+        MainWindow win;
+        win.resize( 1440, 900 );
+
+        auto* mdl = new Model();
+        mdl->setTmplate( makeTemplate() );
+        auto* text = new ModelTextObject();
+        text->setText( QStringLiteral( "${SKU}" ) );
+        text->setPosition( Distance::pt( 10 ), Distance::pt( 10 ) );
+        text->setSize( Distance::pt( 120 ), Distance::pt( 24 ) );
+        mdl->addObject( text );
+        mdl->setExternalDataSource( makeSheetSource() );
+        win.setModel( mdl );
+        win.show();
+        QCoreApplication::processEvents();
+
+        auto* panel = win.contentPanel();
+        QList<QMap<QString,QString>> rows;
+        rows.append( { { "SKU", "A-1" }, { "Unit price", "9.99" } } );
+        rows.append( { { "SKU", "B-2" }, { "Unit price", "4.50" } } );
+        mdl->setSourceData( { "SKU", "Unit price" }, rows );
+        mdl->setFillRows( { { { "SKU", "A-1" } }, { { "SKU", "B-2" } } } );
+
+        auto findCheck = [&]() -> QCheckBox* {
+                for ( auto* c : panel->findChildren<QCheckBox*>() )
+                {
+                        if ( c->text() == QStringLiteral( "Show row data" ) ) { return c; }
+                }
+                return nullptr; };
+        auto findRowLabel = [&]() -> QLabel* {
+                for ( auto* l : panel->findChildren<QLabel*>() )
+                {
+                        if ( l->isVisibleTo( panel ) && l->text().startsWith( QStringLiteral( "Row " ) ) ) { return l; }
+                }
+                return nullptr; };
+        auto sampleName = [&]( const QString& column ) -> QString {
+                for ( auto* w : panel->findChildren<QWidget*>() )
+                {
+                        if ( w->isVisibleTo( panel ) && w->accessibleName().startsWith( QStringLiteral( "Column %1," ).arg( column ) ) )
+                        {
+                                return w->accessibleName();
+                        }
+                }
+                return QString(); };
+
+        // A label that already uses a column is shown with real data as soon as rows arrive
+        QTRY_VERIFY_WITH_TIMEOUT( findCheck() && findCheck()->isChecked(), 3000 );
+        QTRY_VERIFY_WITH_TIMEOUT( findRowLabel() && findRowLabel()->text() == QStringLiteral( "Row 1 of 2 · A-1" ), 3000 );
+        QTRY_COMPARE_WITH_TIMEOUT( sampleName( "Unit price" ), QStringLiteral( "Column Unit price, sample 9.99, Not on label" ), 3000 );
+
+        // Stepping names the row and moves the column samples with it
+        QToolButton* next = nullptr;
+        for ( auto* b : panel->findChildren<QToolButton*>() )
+        {
+                if ( b->accessibleName() == QStringLiteral( "Next row" ) ) { next = b; }
+        }
+        QVERIFY( next != nullptr );
+        next->click();
+        QTRY_VERIFY_WITH_TIMEOUT( findRowLabel() && findRowLabel()->text() == QStringLiteral( "Row 2 of 2 · B-2" ), 3000 );
+        QTRY_COMPARE_WITH_TIMEOUT( sampleName( "Unit price" ), QStringLiteral( "Column Unit price, sample 4.50, Not on label" ), 3000 );
+
+        // It can be turned off, and stays off while the rows are refreshed
+        findCheck()->setChecked( false );
+        mdl->setSourceData( { "SKU", "Unit price" }, rows );
+        QCoreApplication::processEvents();
+        QVERIFY( !findCheck()->isChecked() );
 }

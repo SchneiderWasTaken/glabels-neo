@@ -43,6 +43,7 @@
 #include <QPainter>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QTabBar>
 #include <QTimer>
 #include <QToolButton>
@@ -231,7 +232,8 @@ namespace glabels::ribbon
                         {
                                 setFixedHeight( 44 );
                                 setAttribute( Qt::WA_Hover, true );
-                                setFocusPolicy( Qt::StrongFocus );
+                                // Rows with nothing to do (Qty, Print) are not worth a Tab stop
+                                setFocusPolicy( draggable ? Qt::StrongFocus : Qt::NoFocus );
                                 if ( mDraggable )
                                 {
                                         setCursor( Qt::OpenHandCursor );
@@ -241,7 +243,8 @@ namespace glabels::ribbon
                                 {
                                         setToolTip( useText );
                                 }
-                                setAccessibleName( QObject::tr( "Column %1, %2" ).arg( name, useText ) );
+                                setAccessibleName( sample.isEmpty() ? QObject::tr( "Column %1, %2" ).arg( name, useText )
+                                                                  : QObject::tr( "Column %1, sample %2, %3" ).arg( name, sample, useText ) );
                         }
 
                         /// Called by the right-click menu's "Add to label as new text".
@@ -276,6 +279,11 @@ namespace glabels::ribbon
 
                         void keyPressEvent( QKeyEvent* event ) override
                         {
+                                if ( event->key() == Qt::Key_Down || event->key() == Qt::Key_Up )
+                                {
+                                        focusNextPrevChild( event->key() == Qt::Key_Down );
+                                        return;
+                                }
                                 if ( mDraggable && mOnActivate &&
                                      ( event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter ) )
                                 {
@@ -819,6 +827,7 @@ namespace glabels::ribbon
                 }
                 refreshFieldsAndVariables();
                 mHadSource = false;
+                mAutoRowPreviewDone = false;
                 mDataSignature.clear();
                 rebuildDataSection();
         }
@@ -1018,6 +1027,12 @@ namespace glabels::ribbon
                 } );
                 connect( mRowPrevBtn, &QToolButton::clicked, this, [this]() { stepPreviewRow( -1 ); } );
                 connect( mRowNextBtn, &QToolButton::clicked, this, [this]() { stepPreviewRow( +1 ); } );
+                mRowPrevBtn->setToolTip( tr( "Previous row (Ctrl+Alt+Left)" ) );
+                mRowNextBtn->setToolTip( tr( "Next row (Ctrl+Alt+Right)" ) );
+                auto* prevKey = new QShortcut( QKeySequence( Qt::CTRL | Qt::ALT | Qt::Key_Left ), this );
+                auto* nextKey = new QShortcut( QKeySequence( Qt::CTRL | Qt::ALT | Qt::Key_Right ), this );
+                connect( prevKey, &QShortcut::activated, this, [this]() { if ( mShowRowCheck->isChecked() ) { stepPreviewRow( -1 ); } } );
+                connect( nextKey, &QShortcut::activated, this, [this]() { if ( mShowRowCheck->isChecked() ) { stepPreviewRow( +1 ); } } );
 
                 // The last step of the workflow, always one click away
                 mRowsPrintBtn = new QPushButton( tr( "Rows and print →" ), body );
@@ -1083,6 +1098,7 @@ namespace glabels::ribbon
                 }
                 mPreviewRow = qBound( 0, mPreviewRow + delta, n - 1 );
                 updateRowNav();
+                scheduleDataRefresh();   // the column samples follow the row
                 emit previewRowChanged( mPreviewRow );
         }
 
@@ -1098,7 +1114,16 @@ namespace glabels::ribbon
                 mShowRowCheck->setEnabled( n > 0 );
                 mRowPrevBtn->setEnabled( on && n > 0 && mPreviewRow > 0 );
                 mRowNextBtn->setEnabled( on && n > 0 && mPreviewRow < n - 1 );
-                mRowLabel->setText( n > 0 ? tr( "Row %1 of %2" ).arg( mPreviewRow + 1 ).arg( n ) : tr( "No rows" ) );
+                QString rowText = n > 0 ? tr( "Row %1 of %2" ).arg( mPreviewRow + 1 ).arg( n ) : tr( "No rows" );
+                if ( n > 0 && mModel && !mModel->sourceColumns().isEmpty() )
+                {
+                        const QString who = mModel->sourceRows().value( mPreviewRow ).value( mModel->sourceColumns().first() ).trimmed();
+                        if ( !who.isEmpty() )
+                        {
+                                rowText += QStringLiteral( " · " ) + QFontMetrics( mRowLabel->font() ).elidedText( who, Qt::ElideRight, 90 );
+                        }
+                }
+                mRowLabel->setText( rowText );
                 mRowLabel->setEnabled( on && n > 0 );
         }
 
@@ -1131,7 +1156,8 @@ namespace glabels::ribbon
                 sig += columns.join( QLatin1Char( '\x1f' ) ) + QLatin1Char( '|' );
                 if ( !columns.isEmpty() && mModel && !mModel->sourceRows().isEmpty() )
                 {
-                        const auto& first = mModel->sourceRows().first();
+                        const auto& rows = mModel->sourceRows();
+                        const auto& first = rows.at( qBound( 0, mPreviewRow, static_cast<int>( rows.size() ) - 1 ) );
                         for ( const QString& c : columns )
                         {
                                 sig += first.value( c ) + QLatin1Char( '\x1f' );
@@ -1188,6 +1214,25 @@ namespace glabels::ribbon
                 mRowNavBox->setVisible( nRows > 0 );
                 updateRowNav();
 
+                // Show the label with real data the first time rows arrive for a label that already uses a column
+                if ( nRows == 0 )
+                {
+                        mAutoRowPreviewDone = false;
+                }
+                else if ( !mAutoRowPreviewDone )
+                {
+                        bool anyApplied = false;
+                        for ( const auto& b : bindings )
+                        {
+                                anyApplied = anyApplied || b.match.isApplied();
+                        }
+                        if ( anyApplied )
+                        {
+                                mAutoRowPreviewDone = true;
+                                mShowRowCheck->setChecked( true );
+                        }
+                }
+
                 // Clear the dynamic rows
                 auto clearHost = []( QWidget* host )
                 {
@@ -1219,9 +1264,10 @@ namespace glabels::ribbon
                         }
                 }
 
+                // Samples come from the row being previewed (the first one until the person steps)
                 const QMap<QString,QString> firstRow = ( mModel && !mModel->sourceRows().isEmpty() )
-                                                               ? mModel->sourceRows().first()
-                                                               : QMap<QString,QString>();
+                        ? mModel->sourceRows().at( qBound( 0, mPreviewRow, static_cast<int>( mModel->sourceRows().size() ) - 1 ) )
+                        : QMap<QString,QString>();
 
                 auto* cl = qobject_cast<QVBoxLayout*>( mColumnsHost->layout() );
                 int nShown = 0;

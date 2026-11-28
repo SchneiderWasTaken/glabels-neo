@@ -175,6 +175,7 @@ namespace glabels::ribbon
                 QTabBar*        mTabBar{ nullptr };
                 QWidget*        mObjectTab{ nullptr };
                 bool            mHadSource{ false };
+                bool            mAutoRowPreviewDone{ false };
                 QWidget*        mDataSection{ nullptr };
                 QLabel*         mDataCaption{ nullptr };
                 QWidget*        mDataEmptyBox{ nullptr };

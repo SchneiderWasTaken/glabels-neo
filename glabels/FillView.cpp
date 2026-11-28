@@ -443,6 +443,7 @@ namespace glabels
         ///
         void FillView::setModel( model::Model* model )
         {
+                mReprintHold = false;
                 if ( mModel )
                 {
                         disconnect( mModel, nullptr, this, nullptr );
@@ -866,7 +867,7 @@ namespace glabels
         ///
         void FillView::reapplySourceMapping()
         {
-                if ( !mModel || mModel->sourceRows().isEmpty() )
+                if ( !mModel || mReprintHold || mModel->sourceRows().isEmpty() )
                 {
                         return;
                 }
@@ -1240,6 +1241,13 @@ namespace glabels
                         }
                         hash.addData( QByteArrayView( "\x1e", 1 ) );
                 }
+                // Continued numbering means the same rows print different numbers
+                const QMap<QString,QString> starts = numberingStartValues();
+                for ( auto it = starts.constBegin(); it != starts.constEnd(); ++it )
+                {
+                        hash.addData( ( it.key() + QLatin1Char( '=' ) + it.value() ).toUtf8() );
+                        hash.addData( QByteArrayView( "\x1d", 1 ) );
+                }
                 return hash.result();
         }
 
@@ -1256,16 +1264,14 @@ namespace glabels
                 mLastPrintSignature = printSignature();
                 mLastPrintAt        = QDateTime::currentDateTime();
 
-                if ( onSheets && mModel && nLabels > 0 )
-                {
-                        const int perSheet = mModel->frame()->nLabels();
-                        if ( perSheet > 0 )
-                        {
-                                startPositionSpin->setValue( ( ( startPositionSpin->value() - 1 + nLabels ) % perSheet ) + 1 );
-                        }
-                }
+                // The job that just printed started here; everything below describes that job, so the
+                // position is only advanced at the end (changing it re-renders the preview)
+                const int startBefore = startPositionSpin->value();
 
-                if ( mModel && nLabels > 0 && continueNumberingCheck && continueNumberingCheck->isChecked() )
+                // Zebra output renders one bitmap per template, so its counters do not count per label
+                // and there is nothing to carry forward
+                if ( mModel && nLabels > 0 && kind != PrintHistory::DestinationKind::Zebra
+                     && continueNumberingCheck && continueNumberingCheck->isChecked() )
                 {
                         // The renderer still holds the job that just printed (records, start
                         // position, collation), so its simulation is exactly what went out.
@@ -1279,6 +1285,17 @@ namespace glabels
                                 }
                         }
                         applyNumberingOverrides();
+                }
+
+                if ( onSheets && mModel && nLabels > 0 )
+                {
+                        const int perSheet = mModel->frame()->nLabels();
+                        if ( perSheet > 0 )
+                        {
+                                // The caller refreshes the view afterwards
+                                const QSignalBlocker blocker( startPositionSpin );
+                                startPositionSpin->setValue( ( ( startBefore - 1 + nLabels ) % perSheet ) + 1 );
+                        }
                 }
 
                 // Remember the job for the local print history (Reprint).  Only rows
@@ -1299,7 +1316,7 @@ namespace glabels
                 job.printer       = printerName;
                 job.kind          = kind;
                 job.nLabels       = nLabels;
-                job.startPosition = startPositionSpin->value();
+                job.startPosition = startBefore;
                 for ( const auto& j : checkedJobs() )
                 {
                         if ( j.quantity <= 0 )
@@ -1330,14 +1347,16 @@ namespace glabels
                         job.values   = row.values;
                         jobs.append( job );
                 }
-                // Unlink any live or file source first, so a refresh (or reopening the label) cannot
-                // overwrite the reprinted rows; then load them.
+                mJobsModel.setJobs( jobs );
+
+                // A linked source (Sheets, Redash, file) is kept with its column choices, but it must not
+                // refresh over the reprinted rows until the person presses Refresh.  Without a linked
+                // source there is nothing to keep: forget rows that came from an old import.
                 if ( mModel && mModel->externalDataSource().isValid() )
                 {
-                        onUnlinkExternalSourceClicked();
+                        mReprintHold = true;
                 }
-                mJobsModel.setJobs( jobs );
-                if ( mModel )
+                else if ( mModel )
                 {
                         mModel->clearSourceData();
                 }
@@ -1607,9 +1626,13 @@ namespace glabels
                 // Zebra printers: auto-route through ZPL.
                 if ( ZplRenderer::isZebraPrinter( printerName ) )
                 {
-                        ZplRenderer::print( mModel, printerName, 1, true, numberingStartValues() );
+                        const bool sent = ZplRenderer::print( mModel, printerName, 1, true, numberingStartValues() );
                         model::Settings::setRecentPrinter( printerName );
-                        notePrinted( mJobsModel.checkedQuantity(), false, PrintHistory::DestinationKind::Zebra, printerName );
+                        if ( sent )
+                        {
+                                // A cancelled preview or a failed send is not a printed job
+                                notePrinted( mJobsModel.checkedQuantity(), false, PrintHistory::DestinationKind::Zebra, printerName );
+                        }
                         onFormChanged();
                         return;
                 }
@@ -1713,8 +1736,11 @@ namespace glabels
                         printerName.clear();
                 }
 
-                ZplRenderer::print( mModel, printerName, 1, true, numberingStartValues() );
-                notePrinted( mJobsModel.checkedQuantity(), false, PrintHistory::DestinationKind::Zebra, printerName );
+                if ( ZplRenderer::print( mModel, printerName, 1, true, numberingStartValues() ) )
+                {
+                        // A cancelled preview or a failed send is not a printed job
+                        notePrinted( mJobsModel.checkedQuantity(), false, PrintHistory::DestinationKind::Zebra, printerName );
+                }
                 onFormChanged();
         }
 
@@ -1963,6 +1989,7 @@ namespace glabels
 
         bool FillView::importFile( const QString& path, const QString& format, QString* errorOut )
         {
+                mReprintHold = false;   // a new file's rows replace anything reprinted
                 if ( path.isEmpty() )
                 {
                         if ( errorOut ) *errorOut = tr( "File not found: %1" ).arg( path );
@@ -2145,6 +2172,7 @@ namespace glabels
                 {
                         return;
                 }
+                mReprintHold = false;
                 const model::ExternalDataSource& src = mModel->externalDataSource();
                 if ( src.kind != model::ExternalSourceKind::File || !src.isValid() )
                 {
@@ -2220,6 +2248,7 @@ namespace glabels
 
         void FillView::onRefreshExternalSourceClicked()
         {
+                mReprintHold = false;   // an explicit Refresh brings the source's rows back
                 if ( !mModel || !mModel->externalDataSource().isValid() )
                 {
                         return;
@@ -2478,7 +2507,7 @@ namespace glabels
 
         bool FillView::ensureFreshExternalDataBeforePrint()
         {
-                if ( !mModel )
+                if ( !mModel || mReprintHold )
                 {
                         return true;
                 }

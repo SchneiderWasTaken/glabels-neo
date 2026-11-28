@@ -305,6 +305,9 @@ namespace glabels
                 QFrame*                  mUnmappedStrip{ nullptr };
                 QLabel*                  mUnmappedLabel{ nullptr };
                 QPushButton*             mUnmappedBtn{ nullptr };
+                // Reprinted rows are on the table: the linked source (kept) must not refresh over them until the
+                // person presses Refresh
+                bool                     mReprintHold{ false };
                 QByteArray               mLastPrintSignature;
                 QDateTime                mLastPrintAt;
                 QMap<QString,QString>    mAppliedColumnMap;

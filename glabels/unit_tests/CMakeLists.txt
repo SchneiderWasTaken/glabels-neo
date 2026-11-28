@@ -120,6 +120,16 @@ add_test (NAME DataInDesigner COMMAND TestDataInDesigner)
 set_tests_properties (DataInDesigner PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 #=======================================
+# Test editor behaviour: new objects are visible, and text hit areas shrink with the text
+#=======================================
+qt6_wrap_cpp (TestEditorBehaviour_moc_sources TestEditorBehaviour.hpp)
+add_executable (TestEditorBehaviour TestEditorBehaviour.cpp ${TestEditorBehaviour_moc_sources})
+target_include_directories (TestEditorBehaviour PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries (TestEditorBehaviour glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
+add_test (NAME EditorBehaviour COMMAND TestEditorBehaviour)
+set_tests_properties (EditorBehaviour PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+#=======================================
 # Test print history: JSONL append/read back, trimming, corrupt-line tolerance, Reprint
 #=======================================
 qt6_wrap_cpp (TestPrintHistory_moc_sources TestPrintHistory.hpp)

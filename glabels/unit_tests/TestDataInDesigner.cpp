@@ -93,24 +93,27 @@ namespace
         }
 
 
-        void dropMime( QWidget* target, const QPointF& pos, QMimeData& mime );
+        void dropMime( QWidget* target, const QPointF& pos, QMimeData& mime,
+                       Qt::KeyboardModifiers mods = Qt::NoModifier );
 
-        void dropColumn( QWidget* target, const QPointF& pos, const QString& column )
+        void dropColumn( QWidget* target, const QPointF& pos, const QString& column,
+                         Qt::KeyboardModifiers mods = Qt::NoModifier )
         {
                 QMimeData mime;
                 mime.setData( ribbon::ContentPanel::columnMimeType(), column.toUtf8() );
                 mime.setText( QStringLiteral( "${%1}" ).arg( column ) );
-                dropMime( target, pos, mime );
+                dropMime( target, pos, mime, mods );
         }
 
 
-        void dropMime( QWidget* target, const QPointF& pos, QMimeData& mime )
+        void dropMime( QWidget* target, const QPointF& pos, QMimeData& mime,
+                       Qt::KeyboardModifiers mods )
         {
-                QDragEnterEvent enter( pos.toPoint(), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier );
+                QDragEnterEvent enter( pos.toPoint(), Qt::CopyAction, &mime, Qt::LeftButton, mods );
                 QCoreApplication::sendEvent( target, &enter );
-                QDragMoveEvent move( pos.toPoint(), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier );
+                QDragMoveEvent move( pos.toPoint(), Qt::CopyAction, &mime, Qt::LeftButton, mods );
                 QCoreApplication::sendEvent( target, &move );
-                QDropEvent drop( pos, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier );
+                QDropEvent drop( pos, Qt::CopyAction, &mime, Qt::LeftButton, mods );
                 QCoreApplication::sendEvent( target, &drop );
                 QCoreApplication::processEvents();
         }
@@ -372,7 +375,13 @@ void TestDataInDesigner::dropCaptionTextDescribesWhatTheDropDoes()
         QCOMPARE( LabelEditor::dropCaptionText( QStringLiteral( "SKU" ), nullptr ),
                   QStringLiteral( "Add “SKU”" ) );
         QCOMPARE( LabelEditor::dropCaptionText( QStringLiteral( "SKU" ), &text ),
-                  QStringLiteral( "Insert “SKU”" ) );
+                  QStringLiteral( "Replace text with “SKU”" ) );
+        QCOMPARE( LabelEditor::dropCaptionText( QStringLiteral( "SKU" ), &text,
+                                                LabelEditor::DropPlacement::After ),
+                  QStringLiteral( "Add “SKU” after the text" ) );
+        QCOMPARE( LabelEditor::dropCaptionText( QStringLiteral( "SKU" ), &text,
+                                                LabelEditor::DropPlacement::Before ),
+                  QStringLiteral( "Add “SKU” before the text" ) );
         QCOMPARE( LabelEditor::dropCaptionText( QStringLiteral( "SKU" ), &barcode ),
                   QStringLiteral( "Bind barcode to “SKU”" ) );
         QCOMPARE( LabelEditor::dropCaptionText( QStringLiteral( "SKU" ), &image ),
@@ -411,13 +420,9 @@ void TestDataInDesigner::dropOnObjectsBindsThemAndDropOnEmptyLabelCreatesText()
         LabelEditor* editor = win.labelEditor();
         QVERIFY( editor );
 
-        // Onto a text object: the field is added after the existing text
+        // Onto a text object: a plain drop replaces the existing text with the field
         dropColumn( editor, centerOf( editor, text ), QStringLiteral( "Unit price" ) );
-        QCOMPARE( text->text(), QStringLiteral( "Price: ${Unit price}" ) );
-
-        // Dropping the same column again does not repeat it
-        dropColumn( editor, centerOf( editor, text ), QStringLiteral( "Unit price" ) );
-        QCOMPARE( text->text(), QStringLiteral( "Price: ${Unit price}" ) );
+        QCOMPARE( text->text(), QStringLiteral( "${Unit price}" ) );
 
         // Onto a barcode: its data becomes the field
         dropColumn( editor, centerOf( editor, barcode ), QStringLiteral( "SKU" ) );
@@ -442,7 +447,7 @@ void TestDataInDesigner::dropOnObjectsBindsThemAndDropOnEmptyLabelCreatesText()
                 QMimeData mime;
                 mime.setText( QStringLiteral( "${SKU}" ) );
                 dropMime( editor, centerOf( editor, text ), mime );
-                QCOMPARE( text->text(), QStringLiteral( "Price: ${Unit price} ${SKU}" ) );
+                QCOMPARE( text->text(), QStringLiteral( "${SKU}" ) );
         }
 
         // Ordinary text still creates a plain text object, as before
@@ -453,6 +458,43 @@ void TestDataInDesigner::dropOnObjectsBindsThemAndDropOnEmptyLabelCreatesText()
                 dropMime( editor, editor->labelToWidget( QPointF( 100, 140 ) ), mime );
                 QCOMPARE( mdl->objectList().size(), n + 1 );
         }
+}
+
+
+void TestDataInDesigner::shiftDropAppendsOrPrependsToATextObject()
+{
+        MainWindow win;
+        win.resize( 1440, 900 );
+
+        auto* mdl = new Model();
+        mdl->setTmplate( makeTemplate() );
+
+        auto* text = new ModelTextObject();
+        text->setText( QStringLiteral( "Price:" ) );
+        text->setPosition( Distance::pt( 20 ), Distance::pt( 20 ) );
+        text->setSize( Distance::pt( 160 ), Distance::pt( 24 ) );
+        mdl->addObject( text );
+
+        win.setModel( mdl );
+        win.show();
+        QCoreApplication::processEvents();
+
+        LabelEditor* editor = win.labelEditor();
+        QVERIFY( editor );
+
+        // Shift + right half: the token goes after the existing text
+        const QPointF rightHalf = editor->labelToWidget(
+                QPointF( text->x0().pt() + text->w().pt() * 3.0 / 4.0,
+                         text->y0().pt() + text->h().pt() / 2.0 ) );
+        dropColumn( editor, rightHalf, QStringLiteral( "Unit price" ), Qt::ShiftModifier );
+        QCOMPARE( text->text(), QStringLiteral( "Price: ${Unit price}" ) );
+
+        // Shift + left half: the token goes before the existing text
+        const QPointF leftHalf = editor->labelToWidget(
+                QPointF( text->x0().pt() + text->w().pt() / 4.0,
+                         text->y0().pt() + text->h().pt() / 2.0 ) );
+        dropColumn( editor, leftHalf, QStringLiteral( "SKU" ), Qt::ShiftModifier );
+        QCOMPARE( text->text(), QStringLiteral( "${SKU} Price: ${Unit price}" ) );
 }
 
 
@@ -556,7 +598,7 @@ void TestDataInDesigner::dropOnUnmappedPlaceholderRebindsItToTheColumn()
         QVERIFY( restored != nullptr );
         QCOMPARE( restored->text(), QStringLiteral( "${price}" ) );
 
-        // A ${field} chip that is not a source column is not a rebind: it is inserted
+        // A ${field} chip that is not a source column is not a rebind: it replaces the text
         {
                 QMimeData mime;
                 mime.setText( QStringLiteral( "${notacolumn}" ) );
@@ -564,7 +606,7 @@ void TestDataInDesigner::dropOnUnmappedPlaceholderRebindsItToTheColumn()
         }
         auto* afterChip = dynamic_cast<ModelTextObject*>( mdl->objectList().first() );
         QVERIFY( afterChip != nullptr );
-        QCOMPARE( afterChip->text(), QStringLiteral( "${price} ${notacolumn}" ) );
+        QCOMPARE( afterChip->text(), QStringLiteral( "${notacolumn}" ) );
         QVERIFY( mdl->externalDataSource().columnMap.isEmpty() );
 }
 
@@ -907,11 +949,11 @@ void TestDataInDesigner::fileImportListsColumnsAndNeedsAColumn()
         QVERIFY( unlinkFileShown );
         QVERIFY( settingsShown );
 
-        // Dragging a column onto a text object still inserts the token
+        // Dragging a column onto a text object replaces its text with the token
         LabelEditor* editor = win.labelEditor();
         QVERIFY( editor != nullptr );
         dropColumn( editor, centerOf( editor, text ), QStringLiteral( "Unit price" ) );
-        QCOMPARE( text->text(), QStringLiteral( "${SKU} ${price} ${Unit price}" ) );
+        QCOMPARE( text->text(), QStringLiteral( "${Unit price}" ) );
 
         // ... and onto empty label creates a new text object
         const int before = mdl->objectList().size();

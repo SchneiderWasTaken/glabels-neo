@@ -47,6 +47,7 @@ private slots:
 
         // Offscreen GUI
         void dropOnObjectsBindsThemAndDropOnEmptyLabelCreatesText();
+        void shiftDropAppendsOrPrependsToATextObject();
         void dropIsOneUndoStep();
         void dropOnUnmappedPlaceholderRebindsItToTheColumn();
         void panelListsColumnsAndOffersChoicesForFieldsThatNeedOne();

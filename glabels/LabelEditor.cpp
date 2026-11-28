@@ -668,9 +668,11 @@ namespace glabels
                                                 break;
                                         case Text:
                                                 mCreateObject = new model::ModelTextObject();
+                                                mCreateObject->setText( tr( "New Text" ) );
                                                 break;
                                         case Barcode:
                                                 mCreateObject = new model::ModelBarcodeObject();
+                                                mCreateObject->setBcData( mCreateObject->bcStyle().defaultDigits() );
                                                 break;
                                         default:
                                                 qDebug() << "LabelEditor::mousePressEvent: Invalid creation type. Should not happen!";
@@ -1586,6 +1588,7 @@ namespace glabels
                 {
                         mDropField = field;
                         mDropPos   = event->position();
+                        mDropPlacement = DropPlacement::Replace;
                         update();
                         event->acceptProposedAction();
                 }
@@ -1615,9 +1618,11 @@ namespace glabels
                         transform.scale( mScale, mScale );
                         transform.translate( mX0.pt(), mY0.pt() );
                         const QPointF pWorld = transform.inverted().map( event->position() );
-                        mDropTarget = dropTargetAt(
-                                                      model::Distance::pt( pWorld.x() ),
-                                                      model::Distance::pt( pWorld.y() ) );
+                        const model::Distance xDrop = model::Distance::pt( pWorld.x() );
+                        const model::Distance yDrop = model::Distance::pt( pWorld.y() );
+                        mDropTarget = dropTargetAt( xDrop, yDrop );
+                        mDropPlacement = dropPlacementFor( mDropTarget, xDrop, yDrop,
+                                                           ( event->modifiers() & Qt::ShiftModifier ) != 0 );
                         mDropField = field;
                         mDropPos   = event->position();
                         update();
@@ -1662,13 +1667,16 @@ namespace glabels
                 if ( fieldFromMime( event->mimeData(), field ) )
                 {
                         model::ModelObject* target = dropTargetAt( xWorld, yWorld );
+                        const DropPlacement placement = dropPlacementFor( target, xWorld, yWorld,
+                                                                          ( event->modifiers() & Qt::ShiftModifier ) != 0 );
                         const QString rebind = rebindOldFieldFor( field, target );
                         mDropTarget = nullptr;
                         mDropField.clear();
+                        mDropPlacement = DropPlacement::Replace;
                         const QString undoText = !rebind.isEmpty() ? tr( "Rebind field" )
                                                  : ( target ? tr( "Bind field" ) : tr( "Add field" ) );
                         mUndoRedoModel->checkpoint( undoText );
-                        bindFieldAt( field, p, target );
+                        bindFieldAt( field, p, target, placement );
                         emit fieldDropped();
                         event->acceptProposedAction();
                         update();
@@ -1750,6 +1758,37 @@ namespace glabels
 
 
         ///
+        /// How a drop of "field" lands on "object": replace its text, or — only when Shift is
+        /// held — insert after/before depending on which half of the (rotated) box the pointer is in.
+        ///
+        LabelEditor::DropPlacement LabelEditor::dropPlacementFor( const model::ModelObject* object,
+                                                                   model::Distance x,
+                                                                   model::Distance y,
+                                                                   bool            shift )
+        {
+                if ( !shift )
+                {
+                        return DropPlacement::Replace;
+                }
+                if ( !dynamic_cast<const model::ModelTextObject*>( object ) )
+                {
+                        return DropPlacement::Replace;
+                }
+
+                bool invertible = false;
+                const QTransform inv = object->matrix().inverted( &invertible );
+                if ( !invertible )
+                {
+                        return DropPlacement::Replace;
+                }
+                const QPointF local = inv.map( QPointF( x.pt() - object->x0().pt(),
+                                                         y.pt() - object->y0().pt() ) );
+                return ( local.x() >= object->w().pt() / 2.0 ) ? DropPlacement::After
+                                                               : DropPlacement::Before;
+        }
+
+
+        ///
         /// Is this drag a data column, or a ${field} chip?  If so, which field.
         ///
         bool LabelEditor::fieldFromMime( const QMimeData* mime, QString& field )
@@ -1778,13 +1817,15 @@ namespace glabels
         ///
         /// Put a field on the label: into the object it was dropped on, or as a new text object.
         ///
-        void LabelEditor::bindFieldAt( const QString& field, model::Point p, model::ModelObject* object )
+        void LabelEditor::bindFieldAt( const QString& field, model::Point p, model::ModelObject* object,
+                                       DropPlacement placement )
         {
                 const QString token = QStringLiteral( "${%1}" ).arg( field );
 
                 if ( auto* text = dynamic_cast<model::ModelTextObject*>( object ) )
                 {
-                        const QString rebind = rebindOldFieldFor( field, object );
+                        const QString rebind = ( placement == DropPlacement::Replace )
+                                ? rebindOldFieldFor( field, object ) : QString();
                         if ( !rebind.isEmpty() )
                         {
                                 // The object holds nothing but an unmapped ${old} token: point that
@@ -1796,14 +1837,26 @@ namespace glabels
                         }
                         else
                         {
-                                QString t = text->text();
-                                if ( !t.contains( token ) )
+                                switch ( placement )
                                 {
-                                        if ( !t.isEmpty() && !t.endsWith( QLatin1Char( ' ' ) ) && !t.endsWith( QLatin1Char( '\n' ) ) )
+                                case DropPlacement::After:
+                                {
+                                        QString t = text->text();
+                                        if ( !t.isEmpty() && !t.endsWith( QLatin1Char( ' ' ) ) &&
+                                             !t.endsWith( QLatin1Char( '\n' ) ) )
                                         {
                                                 t += QLatin1Char( ' ' );
                                         }
                                         text->setText( t + token );
+                                        break;
+                                }
+                                case DropPlacement::Before:
+                                        text->setText( token + QLatin1Char( ' ' ) + text->text() );
+                                        break;
+                                case DropPlacement::Replace:
+                                default:
+                                        text->setText( token );
+                                        break;
                                 }
                         }
                 }
@@ -1894,11 +1947,21 @@ namespace glabels
         ///
         /// What dropping the dragged column would do to this object, as a caption.
         ///
-        QString LabelEditor::dropCaptionText( const QString& field, const model::ModelObject* object )
+        QString LabelEditor::dropCaptionText( const QString& field, const model::ModelObject* object,
+                                              DropPlacement placement )
         {
                 if ( dynamic_cast<const model::ModelTextObject*>( object ) )
                 {
-                        return tr( "Insert “%1”" ).arg( field );
+                        switch ( placement )
+                        {
+                        case DropPlacement::After:
+                                return tr( "Add “%1” after the text" ).arg( field );
+                        case DropPlacement::Before:
+                                return tr( "Add “%1” before the text" ).arg( field );
+                        case DropPlacement::Replace:
+                        default:
+                                return tr( "Replace text with “%1”" ).arg( field );
+                        }
                 }
                 if ( dynamic_cast<const model::ModelBarcodeObject*>( object ) )
                 {
@@ -1915,7 +1978,8 @@ namespace glabels
         ///
         /// Caption for the column being dragged over the label right now, rebind included.
         ///
-        QString LabelEditor::dropCaptionTextFor( const QString& field, model::ModelObject* object ) const
+        QString LabelEditor::dropCaptionTextFor( const QString& field, model::ModelObject* object,
+                                                  DropPlacement placement ) const
         {
                 const QString rebind = rebindOldFieldFor( field, object );
                 if ( !rebind.isEmpty() )
@@ -1923,7 +1987,7 @@ namespace glabels
                         return tr( "Rebind “%1” to “%2”" )
                                        .arg( QStringLiteral( "${%1}" ).arg( rebind ), field );
                 }
-                return dropCaptionText( field, object );
+                return dropCaptionText( field, object, placement );
         }
 
 
@@ -1943,7 +2007,7 @@ namespace glabels
                 {
                         target = mDropTarget;
                 }
-                drawCaption( painter, mDropPos, { dropCaptionTextFor( mDropField, target ) } );
+                drawCaption( painter, mDropPos, { dropCaptionTextFor( mDropField, target, mDropPlacement ) } );
         }
 
 

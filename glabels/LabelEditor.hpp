@@ -104,8 +104,17 @@ namespace glabels
                 // Drop feedback
                 /////////////////////////////////////
         public:
+                /// How a drop lands on a text object: replace its text, or (only with Shift held)
+                /// insert the dropped field before or after the existing text.
+                enum class DropPlacement {
+                        Replace,   ///< the field replaces the object's text (the default)
+                        After,     ///< Shift + right half: append after the existing text
+                        Before     ///< Shift + left half:  insert before the existing text
+                };
+
                 /// What dropping the dragged column would do to this object, as a caption
-                static QString dropCaptionText( const QString& field, const model::ModelObject* object );
+                static QString dropCaptionText( const QString& field, const model::ModelObject* object,
+                                                 DropPlacement placement = DropPlacement::Replace );
 
 
                 /////////////////////////////////////
@@ -161,13 +170,18 @@ namespace glabels
                 static QString objectSnapTypeName( const model::ModelObject* object );
                 SnapInset      safeAreaInset() const;
                 static bool    fieldFromMime( const QMimeData* mime, QString& field );
-                void           bindFieldAt( const QString& field, model::Point p, model::ModelObject* object );
+                void           bindFieldAt( const QString& field, model::Point p, model::ModelObject* object,
+                                            DropPlacement placement );
                 void           drawDropTargetLayer( QPainter* painter );
                 model::ModelObject* dropTargetAt( model::Distance x, model::Distance y ) const;
+                static DropPlacement dropPlacementFor( const model::ModelObject* object,
+                                                       model::Distance x, model::Distance y,
+                                                       bool shift );
 
                 /// When dropping "field" on "object" would rebind a lone unmapped ${old} token: its name
                 QString        rebindOldFieldFor( const QString& field, model::ModelObject* object ) const;
-                QString        dropCaptionTextFor( const QString& field, model::ModelObject* object ) const;
+                QString        dropCaptionTextFor( const QString& field, model::ModelObject* object,
+                                                   DropPlacement placement ) const;
                 void           drawDropCaption( QPainter* painter );
                 void           drawUnmappedFieldsOverlay( QPainter* painter );
                 void           drawInvalidBarcodesOverlay( QPainter* painter );
@@ -246,6 +260,7 @@ namespace glabels
                 model::ModelObject*  mDropTarget{ nullptr };
                 QString              mDropField;   ///< the column being dragged over the label, if any
                 QPointF              mDropPos;     ///< where that column is being dragged
+                DropPlacement        mDropPlacement{ DropPlacement::Replace };
                 bool                 mGridVisible;
 
                 double               mGridSpacing;

@@ -22,9 +22,9 @@ Enable these three APIs:
 - **App name:** `gLabels Neo`
 - **User support email:** your contact email
 - **Audience:** **External** (allows both personal Gmail and any Google Workspace account)
-- **App home page:** `https://schneiderwastaken.github.io/glabels-neo/` (or your custom domain)
-- **Privacy policy link:** `https://schneiderwastaken.github.io/glabels-neo/privacy/` (built automatically by `site/build.py`)
-- **Authorized domains:** `github.io` (or your custom domain if using one)
+- **App home page:** `https://glabelsneo.johnschneider.dev/` (a domain the project owner controls: see the note below)
+- **Privacy policy link:** `https://glabelsneo.johnschneider.dev/privacy/` (built automatically by `site/build.py`)
+- **Authorized domains:** `johnschneider.dev`
 - **Scopes (Data Access):**
   - `openid`
   - `email`
@@ -34,15 +34,15 @@ Enable these three APIs:
 **Checklist: exactly what to paste into Google Auth Platform → Branding** (before you click **Publish App**):
 - [ ] **App name:** `gLabels Neo`
 - [ ] **User support email:** the support address you want users to see (your choice)
-- [ ] **Application home page:** `https://schneiderwastaken.github.io/glabels-neo/`. Google's review checks that this page links to the privacy policy; the footer of every page now does.
-- [ ] **Application privacy policy link:** `https://schneiderwastaken.github.io/glabels-neo/privacy/`
-- [ ] **Authorized domains:** `github.io` (see the note below)
+- [ ] **Application home page:** `https://glabelsneo.johnschneider.dev/`. Google's review checks that this page links to the privacy policy; the footer of every page now does.
+- [ ] **Application privacy policy link:** `https://glabelsneo.johnschneider.dev/privacy/`
+- [ ] **Authorized domains:** `johnschneider.dev` (the domain the home page is on; see the note below)
 - [ ] **Developer contact information:** your email address. Google sends review and policy notices here.
 
-> **Note on `github.io` as an authorized domain.** `github.io` is a *public suffix* (like `.com`), so Google may refuse it. If the console rejects it, the fix is a custom domain for the site, not a different setting:
-> 1. Point a domain you control at GitHub Pages and enable HTTPS for it.
-> 2. Build the site for that domain: set `SITE_ORIGIN` to the origin (for example `https://example.org`) and `SITE_BASE` to an empty string, so the pages are served from the root. `site/build.py` documents both variables.
-> 3. In Branding, set the authorized domain to your domain (for example `example.org`), and use `https://example.org/` for the home page and `https://example.org/privacy/` for the privacy policy link.
+> **Note: the home page must be on a domain you own.** Google checks that you own the home page's domain (in Google Search Console, with the same Google account that owns the Cloud project) and rejects a `github.io` address with *"The website of your home page URL is not registered to you"*, because `github.io` is a public suffix that nobody can verify. What works, and what this project uses:
+> 1. Point a subdomain of a domain you control at GitHub Pages with a `CNAME` record (here `glabelsneo` → `schneiderwastaken.github.io`), then set it as the custom domain in the repository's **Settings → Pages** and enforce HTTPS once GitHub has issued the certificate.
+> 2. Build the site for that domain by setting the repository variables `SITE_ORIGIN` to the origin (here `https://glabelsneo.johnschneider.dev`) and `SITE_BASE` to `/`. Do not leave `SITE_BASE` empty: the workflow treats an empty variable as unset and falls back to `/glabels-neo`. (In Git Bash, `gh variable set SITE_BASE --body "/"` is rewritten to a Windows path; run it with `MSYS_NO_PATHCONV=1`.) Then run the **Site** workflow.
+> 3. Verify the domain (a DNS TXT record) in Search Console, add it under Branding → Authorized domains, and use the home page and privacy URLs above. After saving, choose **Request re-verification** and allow up to 24 hours.
 
 ### 4. Create the Desktop OAuth Client ID (*Credentials → Create Credentials → OAuth client ID*)
 - **Application type:** **Desktop app** (automatically allows `http://127.0.0.1:<port>/callback` loopback redirects)

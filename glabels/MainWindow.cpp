@@ -274,10 +274,9 @@ namespace glabels
                          {
                                  syncFieldDropButtons();
                                  // Rows from a file can be re-read too
-                                 if ( mHomeRefreshSourceBtn && mModel && !mModel->externalDataSource().isValid()
-                                      && !mModel->sourceColumns().isEmpty() )
+                                 if ( mHomeRefreshSourceBtn && mModel && !mModel->externalDataSource().isValid() )
                                  {
-                                         mHomeRefreshSourceBtn->setEnabled( true );
+                                         mHomeRefreshSourceBtn->setEnabled( !mModel->sourceColumns().isEmpty() );
                                  }
                          } );
                 connect( mModel.get(), &model::Model::externalDataSourceChanged, this, [this]() { updatePrintLiveDataNotice(); } );
@@ -1370,7 +1369,10 @@ namespace glabels
                                  }
                                  if ( mHomeRefreshSourceBtn )
                                  {
-                                         mHomeRefreshSourceBtn->setEnabled( hasSource && !isRefreshing );
+                                         // Rows brought in from a file can be re-read too
+                                         const bool fileRows = mModel && !mModel->externalDataSource().isValid()
+                                                               && !mModel->sourceColumns().isEmpty();
+                                         mHomeRefreshSourceBtn->setEnabled( ( hasSource || fileRows ) && !isRefreshing );
                                  }
                                  if ( hasSource )
                                  {
@@ -3429,6 +3431,7 @@ namespace glabels
                 }
                 if ( mModel && !mModel->sourceColumns().isEmpty() && mContentPanel )
                 {
+                        viewContentPanelAction->setChecked( true );   // the columns are in the panel
                         mContentPanel->revealDataSection();
                 }
         }

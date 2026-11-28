@@ -1310,4 +1310,14 @@ void TestDataInDesigner::fileImportFillsFieldsWhoseHeadersDifferInCase()
         QCOMPARE( mdl->fillRows().at( 0 ).value( QStringLiteral( "SKU" ) ), QStringLiteral( "A-1" ) );
         QCOMPARE( mdl->fillRows().at( 1 ).value( QStringLiteral( "SKU" ) ), QStringLiteral( "B-2" ) );
         QCOMPARE( mdl->fillRows().at( 0 ).value( QStringLiteral( "Unit price" ) ), QStringLiteral( "9.99" ) );
+
+        // A file can be re-read from the Data panel and from Home > Data (a live source's banner
+        // update must not switch the Home button off again)
+        QTRY_VERIFY_WITH_TIMEOUT( [&]() {
+                int enabledRefresh = 0;
+                for ( auto* b : win.findChildren<QAbstractButton*>() )
+                {
+                        if ( b->text() == QStringLiteral( "Refresh" ) && b->isEnabled() ) { ++enabledRefresh; }
+                }
+                return enabledRefresh >= 2; }(), 3000 );
 }

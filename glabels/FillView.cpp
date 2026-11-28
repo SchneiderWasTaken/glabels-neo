@@ -906,7 +906,10 @@ namespace glabels
                         }
                         else if ( !checkedJobs().isEmpty() )
                         {
-                                desc = tr( "The ticked rows all have quantity 0." );
+                                // Ticked rows exist: either none would print a label, or this preview mode shows none
+                                desc = ( mJobsModel.checkedQuantity() == 0 )
+                                               ? tr( "The ticked rows all have quantity 0." )
+                                               : tr( "Nothing to show in this preview. Choose another preview, or select a row. Print still prints the ticked rows." );
                         }
                         else
                         {
@@ -1200,7 +1203,14 @@ namespace glabels
                                 names.append( b.field );
                         }
                         // Values typed by hand into every ticked row are fine
-                        const QList<FillJob> ticked = checkedJobs();
+                        QList<FillJob> ticked;
+                        for ( const auto& job : checkedJobs() )
+                        {
+                                if ( job.quantity > 0 )
+                                {
+                                        ticked.append( job );   // a row with quantity 0 prints nothing
+                                }
+                        }
                         for ( int i = names.size() - 1; i >= 0; --i )
                         {
                                 bool anyEmpty = false;
@@ -1224,6 +1234,10 @@ namespace glabels
                 const QStringList fields = mJobsModel.fieldNames();
                 for ( const auto& job : checkedJobs() )
                 {
+                        if ( job.quantity <= 0 )
+                        {
+                                continue;
+                        }
                         FillJob single = job;
                         single.quantity = 1;   // one record is enough to look at
                         const QList<merge::Record> records = buildRecords( QList<FillJob>{ single } );
@@ -1926,7 +1940,7 @@ namespace glabels
                                 if ( !printHeader.isEmpty() )
                                 {
                                         const QString pv = row.value( printHeader, QStringLiteral( "1" ) ).trimmed().toLower();
-                                        job.doPrint = ( pv != QStringLiteral( "0" ) && pv != QStringLiteral( "false" ) );
+                                        job.doPrint = ( pv != QStringLiteral( "0" ) && pv != QStringLiteral( "false" ) && pv != QStringLiteral( "no" ) );
                                 }
                                 else
                                 {

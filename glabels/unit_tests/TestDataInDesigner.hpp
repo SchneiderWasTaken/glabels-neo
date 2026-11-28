@@ -54,6 +54,11 @@ private slots:
         void showRowDataChangesWhatTheEditorDraws();
         void panelTabsFollowSelectionAndMappingsCanBeChanged();
         void showRowDataOutlinesFieldsThatHaveNoColumn();
+
+        // Rows imported from a CSV/Excel file are a source in the Data tab too
+        void fileImportListsColumnsAndNeedsAColumn();
+        void fileImportColumnChoiceFillsRowsAndClearRemovesTheSource();
+
         void captureWorkflowShots();
 };
 

@@ -972,15 +972,15 @@ namespace glabels::ribbon
                 mDataRefreshBtn = new QPushButton( tr( "Refresh" ), mDataSourceBox );
                 mDataChangeBtn  = new QPushButton( tr( "Settings..." ), mDataSourceBox );
                 mDataChangeBtn->setToolTip( tr( "Change the sheet, query or sign-in" ) );
-                auto* disconnectBtn = new QPushButton( tr( "Disconnect" ), mDataSourceBox );
-                disconnectBtn->setToolTip( tr( "Unlink this data source from the label (the label keeps its fields)" ) );
+                mDataDisconnectBtn = new QPushButton( tr( "Disconnect" ), mDataSourceBox );
+                mDataDisconnectBtn->setToolTip( tr( "Unlink this data source from the label (the label keeps its fields)" ) );
                 btnRow->addWidget( mDataRefreshBtn );
                 btnRow->addWidget( mDataChangeBtn );
-                btnRow->addWidget( disconnectBtn );
+                btnRow->addWidget( mDataDisconnectBtn );
                 btnRow->addStretch( 1 );
                 sl->addLayout( btnRow );
                 connect( mDataRefreshBtn, &QPushButton::clicked, this, &ContentPanel::refreshSourceRequested );
-                connect( disconnectBtn, &QPushButton::clicked, this, &ContentPanel::disconnectSourceRequested );
+                connect( mDataDisconnectBtn, &QPushButton::clicked, this, &ContentPanel::disconnectSourceRequested );
                 connect( mDataChangeBtn, &QPushButton::clicked, this, [this]()
                 {
                         const auto kind = mModel ? mModel->externalDataSource().kind
@@ -1114,7 +1114,9 @@ namespace glabels::ribbon
                         return;
                 }
 
-                const bool hasSource = mModel && mModel->externalDataSource().isValid();
+                // A live source, or rows imported from a file (their header is the column list)
+                const bool external  = mModel && mModel->externalDataSource().isValid();
+                const bool hasSource = external || ( mModel && !mModel->sourceColumns().isEmpty() );
                 const QStringList columns = mModel ? mModel->sourceColumns() : QStringList();
                 const QList<model::FieldBinding> bindings = mModel ? model::FieldBindings::compute( *mModel, columns )
                                                                    : QList<model::FieldBinding>();
@@ -1122,7 +1124,7 @@ namespace glabels::ribbon
 
                 // What the section shows, as one string
                 QString sig;
-                sig += hasSource ? QStringLiteral( "S|" ) : QStringLiteral( "-|" );
+                sig += external ? QStringLiteral( "S|" ) : ( hasSource ? QStringLiteral( "F|" ) : QStringLiteral( "-|" ) );
                 sig += mSourceTitle + QLatin1Char( '|' ) + mSourceStatus + QLatin1Char( '|' )
                        + ( mSourceError ? QLatin1Char( 'E' ) : QLatin1Char( 'o' ) )
                        + ( mSourceBusy ? QLatin1Char( 'B' ) : QLatin1Char( 'o' ) ) + QLatin1Char( '|' );
@@ -1151,14 +1153,36 @@ namespace glabels::ribbon
                 // Source summary
                 mDataEmptyBox->setVisible( !hasSource );
                 mDataSourceBox->setVisible( hasSource );
-                mDataTitleLabel->setText( mSourceTitle.isEmpty() && mModel ? mModel->externalDataSource().summaryText()
-                                                                           : mSourceTitle );
+                QString title = mSourceTitle;
+                if ( title.isEmpty() && mModel )
+                {
+                        // A live source names itself; rows imported from a file have no name
+                        // until the Fill view reports which file they came from
+                        title = external ? mModel->externalDataSource().summaryText()
+                                         : ( hasSource ? tr( "Imported file" ) : QString() );
+                }
+                mDataTitleLabel->setText( title );
                 mDataStatusLabel->setText( mSourceStatus );
                 mDataStatusLabel->setStyleSheet( mSourceError
                                                  ? QStringLiteral( "color: %1;" ).arg( theme::Theme::instance().palette().warn.name() )
                                                  : QString() );
                 mDataStatusLabel->setVisible( !mSourceStatus.isEmpty() );
                 mDataRefreshBtn->setEnabled( !mSourceBusy );
+                // Refresh re-reads an imported file; a file has no settings dialog
+                mDataRefreshBtn->setVisible( hasSource );
+                mDataChangeBtn->setVisible( external );
+                mDataDisconnectBtn->setVisible( hasSource );
+                if ( external )
+                {
+                        mDataDisconnectBtn->setText( tr( "Disconnect" ) );
+                        mDataDisconnectBtn->setToolTip( tr( "Unlink this data source from the label (the label keeps its fields)" ) );
+                }
+                else
+                {
+                        // The file equivalent of Disconnect: the Fill page's Clear
+                        mDataDisconnectBtn->setText( tr( "Clear rows" ) );
+                        mDataDisconnectBtn->setToolTip( tr( "Remove the rows imported from the file (the label keeps its fields)" ) );
+                }
                 mDataCaption->setText( nRows > 0 ? rowsText( nRows ) : QString() );
 
                 mRowNavBox->setVisible( nRows > 0 );

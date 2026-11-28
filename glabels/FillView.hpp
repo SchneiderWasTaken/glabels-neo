@@ -118,6 +118,12 @@ namespace glabels
                 void openExternalSourceDialog(
                         model::ExternalSourceKind preferredKind = model::ExternalSourceKind::Redash );
                 void refreshExternalSource();
+
+                /// Read the last file imported with "Import CSV/Excel" again and replace the
+                /// table's rows with what it holds now.  Does nothing while a live source is
+                /// linked or when no file was imported (or it can no longer be read).
+                void refreshImportedFile();
+
                 void applyExternalFetchResult( const datasource::FetchResult& result );
                 datasource::RedashClient* redashClient() { return &mRedashClient; }
                 datasource::GoogleSheetsClient* googleSheetsClient() { return &mGoogleSheetsClient; }
@@ -230,6 +236,10 @@ namespace glabels
 
                 QString                  mKioskSourcePath;
                 QStringList              mKioskLockedFields;
+
+                // The file the current rows were imported from (empty when none / a live
+                // source is linked).  Runtime only, never saved.
+                QString                  mImportedSourcePath;
 
                 QFrame*                  mExternalBanner{ nullptr };
                 QLabel*                  mExternalTitleLabel{ nullptr };

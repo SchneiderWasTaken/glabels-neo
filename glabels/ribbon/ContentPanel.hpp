@@ -183,6 +183,7 @@ namespace glabels::ribbon
                 QLabel*         mDataStatusLabel{ nullptr };
                 QPushButton*    mDataRefreshBtn{ nullptr };
                 QPushButton*    mDataChangeBtn{ nullptr };
+                QPushButton*    mDataDisconnectBtn{ nullptr };
                 QWidget*        mRowNavBox{ nullptr };
                 QCheckBox*      mShowRowCheck{ nullptr };
                 QToolButton*    mRowPrevBtn{ nullptr };

@@ -3275,7 +3275,19 @@ namespace glabels
                 connect( mContentPanel, &ribbon::ContentPanel::connectSourceRequested, this,
                          [this]( model::ExternalSourceKind kind ) { mFillView->openExternalSourceDialog( kind ); } );
                 connect( mContentPanel, &ribbon::ContentPanel::refreshSourceRequested, this,
-                         [this]() { mFillView->refreshExternalSource(); } );
+                         [this]()
+                         {
+                                 // A file import: Refresh re-reads the file its rows came from
+                                 if ( mModel && !mModel->externalDataSource().isValid()
+                                      && !mModel->sourceColumns().isEmpty() )
+                                 {
+                                         mFillView->refreshImportedFile();
+                                 }
+                                 else
+                                 {
+                                         mFillView->refreshExternalSource();
+                                 }
+                         } );
 
                 connect( mContentPanel, &ribbon::ContentPanel::columnAddRequested, this, &MainWindow::addFieldAsNewText );
                 connect( mContentPanel, &ribbon::ContentPanel::importFileRequested, this, &MainWindow::importRowsFromFile );
@@ -3286,11 +3298,20 @@ namespace glabels
                 connect( mContentPanel, &ribbon::ContentPanel::disconnectSourceRequested, this,
                          [this]()
                          {
-                                 if ( QMessageBox::question( this, tr( "Disconnect data source" ),
-                                                             tr( "Unlink this data source from the label? The label keeps its fields." ) )
-                                      == QMessageBox::Yes )
+                                 // Rows imported from a file: the button says "Clear rows" and does
+                                 // what the Fill page's Clear does
+                                 const bool importedRows = mModel
+                                         && !mModel->externalDataSource().isValid()
+                                         && !mModel->sourceColumns().isEmpty();
+                                 const QString title    = importedRows ? tr( "Clear imported rows" )
+                                                                       : tr( "Disconnect data source" );
+                                 const QString question = importedRows
+                                         ? tr( "Remove the rows imported from the file? The label keeps its fields." )
+                                         : tr( "Unlink this data source from the label? The label keeps its fields." );
+                                 if ( QMessageBox::question( this, title, question ) == QMessageBox::Yes )
                                  {
-                                         QMetaObject::invokeMethod( mFillView, "onUnlinkExternalSourceClicked" );
+                                         QMetaObject::invokeMethod( mFillView, importedRows ? "onClearClicked"
+                                                                                           : "onUnlinkExternalSourceClicked" );
                                  }
                          } );
 
@@ -3300,7 +3321,15 @@ namespace glabels
                 connect( mContentPanel, &ribbon::ContentPanel::columnChosen, this,
                          [this]( const QString& field, const QString& column )
                          {
-                                 if ( !mModel || !mUndoRedoModel || !mModel->externalDataSource().isValid() )
+                                 if ( !mModel || !mUndoRedoModel )
+                                 {
+                                         return;
+                                 }
+                                 // A live source saves the choice in the .glabels file.  Rows imported
+                                 // from a file are runtime state (their columns and the choices made
+                                 // against them), so the choice lives in the same in-memory map and
+                                 // is not saved; undo still reverses it.
+                                 if ( !mModel->externalDataSource().isValid() && mModel->sourceColumns().isEmpty() )
                                  {
                                          return;
                                  }

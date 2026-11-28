@@ -416,6 +416,7 @@ namespace glabels
                 mExternalAutoLoaded = false;
                 mAppliedColumnMap.clear();
                 mBoundFields.clear();
+                mImportedSourcePath.clear();
 
                 mModel = model;
                 mRenderer.setModel( mModel );
@@ -440,6 +441,7 @@ namespace glabels
                 // In kiosk mode, auto-import rows from the configured source.
                 if ( !mKioskSourcePath.isEmpty() )
                 {
+                        mImportedSourcePath = mKioskSourcePath;
                         QStringList header;
                         auto rows = readSourceRows( mKioskSourcePath, &header );
                         importRows( rows, header );
@@ -779,12 +781,13 @@ namespace glabels
 
 
         ///
-        /// Fill the table's fields again from the rows the linked source last returned, using the
-        /// column map.  Qty, Print and hand-typed values stay.
+        /// Fill the table's fields again from the rows the source last returned -- a live
+        /// source or an imported file -- using the column map.  Qty, Print and hand-typed
+        /// values stay.
         ///
         void FillView::reapplySourceMapping()
         {
-                if ( !mModel || !mModel->externalDataSource().isValid() || mModel->sourceRows().isEmpty() )
+                if ( !mModel || mModel->sourceRows().isEmpty() )
                 {
                         return;
                 }
@@ -962,6 +965,22 @@ namespace glabels
         void FillView::onClearClicked()
         {
                 mJobsModel.clear();
+                // While no live source is linked, the imported file rows are the data source:
+                // clearing the table clears them too (and the in-memory column choices made
+                // against them), so the Data panel returns to its empty state -- the same
+                // thing Disconnect does for a live source.
+                if ( mModel && !mModel->externalDataSource().isValid() )
+                {
+                        mAppliedColumnMap.clear();      // first: a matching map triggers no re-apply
+                        mBoundFields.clear();
+                        mModel->clearSourceData();
+                        mImportedSourcePath.clear();
+                        if ( !mModel->externalDataSource().columnMap.isEmpty() )
+                        {
+                                mModel->setExternalDataSource( model::ExternalDataSource() );
+                        }
+                        updateExternalSourceBanner();
+                }
                 onFormChanged();
         }
 
@@ -1035,6 +1054,7 @@ namespace glabels
                         rows.append( row );
                 }
 
+                mImportedSourcePath = path;
                 importRows( rows, header );
         }
 
@@ -1059,6 +1079,7 @@ namespace glabels
                         QMessageBox::warning( this, tr("Import Excel"), tr("Could not read %1.").arg(path) );
                         return;
                 }
+                mImportedSourcePath = path;
                 importRows( rows, header );
 #endif
         }
@@ -1456,6 +1477,27 @@ namespace glabels
                         jobs.append( job );
                 }
                 mJobsModel.setJobs( jobs );
+
+                // While no live source is linked, rows brought in from a file are the data
+                // source: the Data panel lists their columns and says which file they came
+                // from, and a column chosen for a field there (or dropped on the label)
+                // fills the table from these rows again (see reapplySourceMapping).
+                if ( mModel && !mModel->externalDataSource().isValid() && !header.isEmpty() )
+                {
+                        mModel->setSourceData( header, rows );
+                        mAppliedColumnMap = mModel->externalDataSource().columnMap;
+                        if ( !mAppliedColumnMap.isEmpty() )
+                        {
+                                mergeExternalRows( rows, header, QString(), true );   // ends with onFormChanged()
+                        }
+                        else
+                        {
+                                onFormChanged();
+                        }
+                        updateExternalSourceBanner();
+                        return;
+                }
+
                 onFormChanged();
         }
 
@@ -1501,6 +1543,20 @@ namespace glabels
         void FillView::refreshExternalSource()
         {
                 onRefreshExternalSourceClicked();
+        }
+
+
+        void FillView::refreshImportedFile()
+        {
+                if ( mModel && !mModel->externalDataSource().isValid() && !mImportedSourcePath.isEmpty() )
+                {
+                        QStringList header;
+                        auto rows = readSourceRows( mImportedSourcePath, &header );
+                        if ( !header.isEmpty() )
+                        {
+                                importRows( rows, header );
+                        }
+                }
         }
 
 
@@ -1974,7 +2030,18 @@ namespace glabels
                         problem = !mLastExternalError.isEmpty() ||
                                   ( !credKey.isEmpty() && !datasource::SecretStore::hasSecret( credKey ) );
                 }
-                emit externalStatusChanged( hasSource ? mExternalTitleLabel->text() : QString(),
+
+                // Rows imported from a file are the source while no live source is linked:
+                // tell the Data panel which file they came from (it shows the title above
+                // the columns).
+                QString fileTitle;
+                if ( !hasSource && mModel && !mModel->sourceColumns().isEmpty() )
+                {
+                        fileTitle = mImportedSourcePath.isEmpty()
+                                ? tr( "Imported file" )
+                                : tr( "File: %1" ).arg( QFileInfo( mImportedSourcePath ).fileName() );
+                }
+                emit externalStatusChanged( hasSource ? mExternalTitleLabel->text() : fileTitle,
                                             hasSource ? mExternalStatusLabel->text() : QString(),
                                             problem,
                                             running );

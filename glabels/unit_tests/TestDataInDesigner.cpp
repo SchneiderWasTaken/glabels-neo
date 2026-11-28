@@ -21,6 +21,7 @@
 #include "TestDataInDesigner.hpp"
 
 #include "AppearanceModel.hpp"
+#include "FillView.hpp"
 #include "LabelEditor.hpp"
 #include "MainWindow.hpp"
 #include "ribbon/ContentPanel.hpp"
@@ -49,10 +50,13 @@
 #include <QComboBox>
 #include <QDir>
 #include <QDropEvent>
+#include <QFile>
+#include <QLabel>
 #include <QMimeData>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTabBar>
+#include <QTemporaryDir>
 #include <QToolButton>
 
 #include <memory>
@@ -776,6 +780,253 @@ void TestDataInDesigner::showRowDataOutlinesFieldsThatHaveNoColumn()
         QCoreApplication::processEvents();
         const QImage blankOff = editor->grab().toImage();
         QCOMPARE( unmappedOff, blankOff );
+}
+
+
+///
+/// Rows brought in from a CSV file (Fill page / kiosk import) are a source in the Data tab
+/// too: the panel lists their columns, says which file they came from, asks for a column for a
+/// field that matches none by name, and a column still drops onto the label.
+///
+void TestDataInDesigner::fileImportListsColumnsAndNeedsAColumn()
+{
+        QTemporaryDir dir;
+        QVERIFY( dir.isValid() );
+        const QString csvPath = dir.filePath( QStringLiteral( "customers.csv" ) );
+        {
+                QFile f( csvPath );
+                QVERIFY( f.open( QIODevice::WriteOnly | QIODevice::Text ) );
+                QVERIFY( f.write( "SKU,Unit price,Notes\nA-1,9.99,\"handle with care\"\nB-2,4.50,fragile\n" ) > 0 );
+        }
+
+        MainWindow win;
+        win.resize( 1440, 900 );
+
+        auto* mdl = new Model();
+        mdl->setTmplate( makeTemplate() );
+        auto* text = new ModelTextObject();
+        text->setText( QStringLiteral( "${SKU} ${price}" ) );
+        text->setPosition( Distance::pt( 20 ), Distance::pt( 20 ) );
+        text->setSize( Distance::pt( 150 ), Distance::pt( 24 ) );
+        mdl->addObject( text );
+
+        // Bring the rows in the way the kiosk and the Fill page do, then open the label
+        auto* fill = win.findChild<FillView*>();
+        QVERIFY( fill != nullptr );
+        fill->setKioskSource( csvPath, QStringList() );
+        win.setModel( mdl );
+        win.show();
+        QCoreApplication::processEvents();
+
+        // The file's header is the column list; its first row holds the sample values
+        QVERIFY( !mdl->externalDataSource().isValid() );   // a file, not a live source
+        QCOMPARE( mdl->sourceColumns(), QStringList( { QStringLiteral( "SKU" ),
+                                                        QStringLiteral( "Unit price" ),
+                                                        QStringLiteral( "Notes" ) } ) );
+        QCOMPARE( mdl->sourceRows().first().value( QStringLiteral( "SKU" ) ), QStringLiteral( "A-1" ) );
+
+        auto* panel = win.contentPanel();
+        QVERIFY( panel != nullptr );
+
+        // One row per column: ${SKU} is on the label, the others are not
+        auto rowFor = [&]( const QString& column ) -> QWidget*
+        {
+                for ( auto* w : panel->findChildren<QWidget*>() )
+                {
+                        if ( w->isVisibleTo( panel ) &&
+                             w->accessibleName().startsWith( QStringLiteral( "Column %1," ).arg( column ) ) )
+                        {
+                                return w;
+                        }
+                }
+                return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT( rowFor( QStringLiteral( "SKU" ) ) != nullptr, 3000 );
+        QVERIFY( rowFor( QStringLiteral( "Unit price" ) ) != nullptr );
+        QVERIFY( rowFor( QStringLiteral( "Notes" ) ) != nullptr );
+        QCOMPARE( rowFor( QStringLiteral( "SKU" ) )->accessibleName(), QStringLiteral( "Column SKU, On label" ) );
+        QCOMPARE( rowFor( QStringLiteral( "Unit price" ) )->accessibleName(),
+                  QStringLiteral( "Column Unit price, Not on label" ) );
+
+        // The panel says which file the rows came from
+        bool fileNamed = false;
+        for ( auto* l : panel->findChildren<QLabel*>() )
+        {
+                if ( l->isVisibleTo( panel ) && l->text().contains( QStringLiteral( "customers.csv" ) ) )
+                {
+                        fileNamed = true;
+                }
+        }
+        QVERIFY( fileNamed );
+
+        // ${price} matches no column by name: the panel asks which column fills it
+        QComboBox* combo = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT( ( combo = [&]() -> QComboBox* {
+                for ( auto* c : panel->findChildren<QComboBox*>() )
+                {
+                        if ( c->isVisibleTo( panel ) && c->accessibleName() == QStringLiteral( "Column for price" ) )
+                        {
+                                return c;
+                        }
+                }
+                return nullptr; }() ) != nullptr, 3000 );
+        QVERIFY( combo->findData( QStringLiteral( "Unit price" ) ) > 0 );
+
+        bool suggestionShown = false;
+        for ( auto* b : panel->findChildren<QPushButton*>() )
+        {
+                if ( b->isVisibleTo( panel ) && b->text().contains( QStringLiteral( "Unit price" ) ) )
+                {
+                        suggestionShown = true;
+                }
+        }
+        QVERIFY( suggestionShown );
+
+        // The Data tab carries the count
+        auto* tabs = panel->findChild<QTabBar*>();
+        QVERIFY( tabs != nullptr );
+        QTRY_VERIFY_WITH_TIMEOUT( tabs->tabText( 1 ).contains( QStringLiteral( "1 to map" ) ), 3000 );
+
+        // The buttons make sense for a file: Clear rows instead of Disconnect, no Settings
+        bool clearRowsShown = false;
+        for ( auto* b : panel->findChildren<QPushButton*>() )
+        {
+                if ( !b->isVisibleTo( panel ) ) { continue; }
+                if ( b->text() == QStringLiteral( "Clear rows" ) ) { clearRowsShown = true; }
+                QVERIFY( b->text() != QStringLiteral( "Settings..." ) );
+                QVERIFY( b->text() != QStringLiteral( "Disconnect" ) );
+        }
+        QVERIFY( clearRowsShown );
+
+        // Dragging a column onto a text object still inserts the token
+        LabelEditor* editor = win.labelEditor();
+        QVERIFY( editor != nullptr );
+        dropColumn( editor, centerOf( editor, text ), QStringLiteral( "Unit price" ) );
+        QCOMPARE( text->text(), QStringLiteral( "${SKU} ${price} ${Unit price}" ) );
+
+        // ... and onto empty label creates a new text object
+        const int before = mdl->objectList().size();
+        dropColumn( editor, editor->labelToWidget( QPointF( 60, 120 ) ), QStringLiteral( "Notes" ) );
+        QCOMPARE( mdl->objectList().size(), before + 1 );
+        auto* created = dynamic_cast<ModelTextObject*>( mdl->objectList().last() );
+        QVERIFY( created != nullptr );
+        QCOMPARE( created->text(), QStringLiteral( "${Notes}" ) );
+}
+
+
+///
+/// Choosing a column for a field that needs one works for a file import too: the choice is
+/// kept in memory (there is no live source to save it into) and the Fill table is filled from
+/// the file rows.  Refresh re-reads the file; Clear removes the source again.
+///
+void TestDataInDesigner::fileImportColumnChoiceFillsRowsAndClearRemovesTheSource()
+{
+        QTemporaryDir dir;
+        QVERIFY( dir.isValid() );
+        const QString csvPath = dir.filePath( QStringLiteral( "customers.csv" ) );
+        auto writeCsv = [&]( const char* content )
+        {
+                QFile f( csvPath );
+                QVERIFY( f.open( QIODevice::WriteOnly | QIODevice::Text ) );
+                QVERIFY( f.write( content ) > 0 );
+        };
+        writeCsv( "SKU,Unit price\nA-1,9.99\nB-2,4.50\n" );
+
+        MainWindow win;
+        win.resize( 1440, 900 );
+
+        auto* mdl = new Model();
+        mdl->setTmplate( makeTemplate() );
+        auto* text = new ModelTextObject();
+        text->setText( QStringLiteral( "${SKU} ${price}" ) );
+        text->setPosition( Distance::pt( 20 ), Distance::pt( 20 ) );
+        text->setSize( Distance::pt( 150 ), Distance::pt( 24 ) );
+        mdl->addObject( text );
+
+        auto* fill = win.findChild<FillView*>();
+        QVERIFY( fill != nullptr );
+        fill->setKioskSource( csvPath, QStringList() );
+        win.setModel( mdl );
+        win.show();
+        QCoreApplication::processEvents();
+
+        auto* panel = win.contentPanel();
+        QVERIFY( panel != nullptr );
+
+        // Before the choice the field has no value in the staged rows
+        QVERIFY( !mdl->fillRows().isEmpty() );
+        QVERIFY( !mdl->fillRows().first().contains( QStringLiteral( "price" ) ) ||
+                 mdl->fillRows().first().value( QStringLiteral( "price" ) ).isEmpty() );
+
+        // The choice is recorded in the same (in-memory) column map, without a live source
+        emit panel->columnChosen( QStringLiteral( "price" ), QStringLiteral( "Unit price" ) );
+        QCoreApplication::processEvents();
+        QVERIFY( !mdl->externalDataSource().isValid() );
+        QCOMPARE( mdl->externalDataSource().columnMap.value( QStringLiteral( "price" ) ),
+                  QStringLiteral( "Unit price" ) );
+
+        // ... and the Fill table is filled from the file rows
+        QTRY_COMPARE_WITH_TIMEOUT( mdl->fillRows().first().value( QStringLiteral( "price" ) ),
+                                   QStringLiteral( "9.99" ), 3000 );
+        QTRY_COMPARE_WITH_TIMEOUT( mdl->fillRows().last().value( QStringLiteral( "price" ) ),
+                                   QStringLiteral( "4.50" ), 3000 );
+
+        // The question goes away, and the mapping shows under "Fields you mapped"
+        QTRY_VERIFY_WITH_TIMEOUT( [&]() {
+                for ( auto* c : panel->findChildren<QComboBox*>() )
+                {
+                        if ( c->isVisibleTo( panel ) &&
+                             c->accessibleName() == QStringLiteral( "Column for price" ) ) { return false; }
+                }
+                return true; }(), 3000 );
+        QToolButton* mappedToggle = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT( ( mappedToggle = [&]() -> QToolButton* {
+                for ( auto* b : panel->findChildren<QToolButton*>() )
+                {
+                        if ( b->isVisibleTo( panel ) && b->text().contains( QStringLiteral( "Fields you mapped" ) ) )
+                        {
+                                return b;
+                        }
+                }
+                return nullptr; }() ) != nullptr, 3000 );
+
+        // Refresh re-reads the file: a row added to it shows up, mapped like the others
+        {
+                QFile f( csvPath );
+                QVERIFY( f.open( QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text ) );
+                QVERIFY( f.write( "C-3,7.25\n" ) > 0 );
+        }
+        fill->refreshImportedFile();
+        QCoreApplication::processEvents();
+        QCOMPARE( fill->fillRowCount(), 3 );
+        QCOMPARE( mdl->fillRows().size(), 3 );
+        QCOMPARE( mdl->fillRows().at( 2 ).value( QStringLiteral( "price" ) ), QStringLiteral( "7.25" ) );
+        QCOMPARE( mdl->sourceRows().size(), 3 );
+
+        // Clear (what the panel's "Clear rows" runs) ends the file source
+        QVERIFY( QMetaObject::invokeMethod( fill, "onClearClicked" ) );
+        QCoreApplication::processEvents();
+        QVERIFY( mdl->sourceColumns().isEmpty() );
+        QVERIFY( mdl->sourceRows().isEmpty() );
+        QVERIFY( mdl->fillRows().isEmpty() );
+        QVERIFY( mdl->externalDataSource().columnMap.isEmpty() );
+        QCOMPARE( fill->fillRowCount(), 0 );
+
+        // The Data tab offers to connect a source again.  The rebuild that notices the cleared
+        // source returns the panel to the Object tab; wait for that, then open the Data tab.
+        auto* tabs = panel->findChild<QTabBar*>();
+        QVERIFY( tabs != nullptr );
+        QTRY_COMPARE_WITH_TIMEOUT( tabs->currentIndex(), 0, 3000 );
+        panel->revealDataSection();
+        QTRY_VERIFY_WITH_TIMEOUT( [&]() {
+                for ( auto* b : panel->findChildren<QPushButton*>() )
+                {
+                        if ( b->isVisibleTo( panel ) && b->text() == QStringLiteral( "Google Sheets..." ) )
+                        {
+                                return true;
+                        }
+                }
+                return false; }(), 3000 );
 }
 
 

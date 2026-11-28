@@ -60,6 +60,12 @@ namespace glabels::ribbon
                 TabId currentTab() const;
                 void  setCurrentTab( TabId id, bool emitSignal = true );
 
+                /// Hide a normal tab entirely (its header is gone and it cannot be selected), e.g.
+                /// Deploy while the "Enable Deploy" preference is off.  Hiding the current tab
+                /// moves to Home.
+                void setTabHidden( TabId id, bool hidden );
+                bool isTabHidden( TabId id ) const;
+
                 /// Show a single contextual tab at the end of the strip (or hide all with nullopt).
                 void                 setVisibleContextualTab( std::optional<TabId> tab );
                 std::optional<TabId> visibleContextualTab() const;
@@ -107,6 +113,7 @@ namespace glabels::ribbon
                 QMap<TabId, RibbonTab*>  mTabs;
                 QMap<TabId, QAction*>    mTabActions;
                 QList<TabId>             mTabOrder;
+                QList<TabId>             mHiddenTabs;
                 TabId                    mCurrentTab{ TabId::Home };
                 std::optional<TabId>     mVisibleContextual;
                 bool                     mWelcomeMode{ true };

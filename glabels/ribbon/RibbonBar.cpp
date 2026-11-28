@@ -481,9 +481,37 @@ namespace glabels::ribbon
         }
 
 
+        void RibbonBar::setTabHidden( TabId id, bool hidden )
+        {
+                if ( hidden == mHiddenTabs.contains( id ) )
+                {
+                        return;
+                }
+                if ( hidden )
+                {
+                        mHiddenTabs.append( id );
+                }
+                else
+                {
+                        mHiddenTabs.removeAll( id );
+                }
+                if ( hidden && mCurrentTab == id )
+                {
+                        setCurrentTab( TabId::Home, true );
+                }
+                updateTabStripState();
+        }
+
+
+        bool RibbonBar::isTabHidden( TabId id ) const
+        {
+                return mHiddenTabs.contains( id );
+        }
+
+
         void RibbonBar::setCurrentTab( TabId id, bool emitSignal )
         {
-                if ( !mTabs.contains( id ) )
+                if ( !mTabs.contains( id ) || mHiddenTabs.contains( id ) )
                 {
                         return;
                 }
@@ -716,7 +744,7 @@ namespace glabels::ribbon
                         }
                         else
                         {
-                                btn->setVisible( true );
+                                btn->setVisible( !mHiddenTabs.contains( id ) );
                                 btn->setActiveVisual( mCurrentTab == id );
                         }
                 }

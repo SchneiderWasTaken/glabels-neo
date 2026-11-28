@@ -33,6 +33,7 @@
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QDialog>
 #include <QDoubleSpinBox>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -53,10 +54,8 @@ namespace glabels
 
         // Forward References
         class LabelEditor;
-        class MergeView;
         class ObjectEditor;
         class FillView;
-        class PrintView;
         class PropertiesView;
         class StartupView;
         class VariablesView;
@@ -110,6 +109,8 @@ namespace glabels
                 LabelEditor*             labelEditor() const;
                 QList<QAction*>          allWindowActions() const;
                 ribbon::SelectionKind    currentSelectionKind() const;
+                FillView*                fillView() const;
+                QDialog*                 variablesDialog() const;
 
 
                 /////////////////////////////////////
@@ -139,11 +140,12 @@ namespace glabels
                 void fileSaveAs();
                 void fileShowEditorPage();
                 void fileShowPropertiesPage();
-                void fileShowMergePage();
-                void fileShowVariablesPage();
+                void showVariablesDialog();
                 void fileShowFillPage();
                 void fileShowPrintPage();
                 void fileShowDeployPage();
+                void fileExportRowsCsv();
+                void fileExportRowsExcel();
                 void fileTemplateDesigner();
                 void fileClose();
                 void fileExit();
@@ -224,10 +226,11 @@ namespace glabels
 
                 void populateHomeTab();
                 void populateLabelTab();
-                void populateDataTab();
                 void connectDataPanel();
                 void populatePrintTab();
                 void populateDeployTab();
+                void applyDeploySetting();
+                void updateExportRowsActions();
                 void populateViewTab();
                 void populateHelpTab();
                 void populateContextualTabs();
@@ -235,20 +238,16 @@ namespace glabels
                 QWidget* createWelcomePage();
                 QWidget* createEditorPage();
                 QWidget* createPropertiesPage();
-                QWidget* createMergePage();
-                QWidget* createVariablesPage();
                 QWidget* createFillPage();
-                QWidget* createPrintPage();
                 QWidget* createDeployPage();
+                void     createVariablesDialog();
 
                 void switchToPage( ribbon::PageId page, bool syncRibbon = true );
                 void updateContextualTabState( bool activateIfSingle );
                 void attachSharedContextualWidgets( ribbon::TabId ctxTab );
                 void syncFieldDropButtons();
-                void updateDataTabGroups();
                 void updateLabelTabInfo();
                 void updatePrintTabInfo();
-                void updatePrintLiveDataNotice();
                 void updateStatusBarSummary();
 
                 void manageActions();
@@ -296,14 +295,12 @@ namespace glabels
                 LabelEditor*         mLabelEditor{ nullptr };
                 ObjectEditor*        mObjectEditor{ nullptr };
                 PropertiesView*      mPropertiesView{ nullptr };
-                MergeView*           mMergeView{ nullptr };
+                QDialog*             mVariablesDialog{ nullptr };
                 VariablesView*       mVariablesView{ nullptr };
                 FillView*            mFillView{ nullptr };
-                PrintView*           mPrintView{ nullptr };
                 DeployView*          mDeployView{ nullptr };
 
                 ribbon::PageId       mCurrentPage{ ribbon::PageId::Welcome };
-                ribbon::DataSubPage  mLastDataSubPage{ ribbon::DataSubPage::Fill };
                 bool                 mCreatingObject{ false };
                 bool                 mSyncingRibbon{ false };
                 bool                 mRecentContextualDrop{ false };
@@ -315,30 +312,13 @@ namespace glabels
                 QDoubleSpinBox*            mLabelTabLengthSpin{ nullptr };
                 QComboBox*                 mLabelTabOrientationCombo{ nullptr };
 
-                ribbon::RibbonButton*      mDataMergeBtn{ nullptr };
-                ribbon::RibbonButton*      mDataVariablesBtn{ nullptr };
-                ribbon::RibbonButton*      mDataFillBtn{ nullptr };
-                ribbon::RibbonGroup*       mDataMergeSourceGroup{ nullptr };
-                ribbon::RibbonGroup*       mDataMergeRecordsGroup{ nullptr };
-                ribbon::RibbonGroup*       mDataVarsGroup{ nullptr };
-                ribbon::RibbonGroup*       mDataFillRowsGroup{ nullptr };
-                ribbon::RibbonGroup*       mDataFillLiveGroup{ nullptr };
-                ribbon::RibbonGroup*       mDataFillIoGroup{ nullptr };
-                ribbon::RibbonGroup*       mDataFillOutputGroup{ nullptr };
-                ribbon::RibbonButton*      mVarsEditRibbonBtn{ nullptr };
-                ribbon::RibbonButton*      mVarsDeleteRibbonBtn{ nullptr };
                 ribbon::RibbonButton*      mFillRefreshSourceRibbonBtn{ nullptr };
                 ribbon::RibbonButton*      mHomeRefreshSourceBtn{ nullptr };
                 ribbon::RibbonButton*      mFillPrintRibbonBtn{ nullptr };
-                ribbon::RibbonButton*      mFillZplRibbonBtn{ nullptr };
                 ribbon::RibbonButton*      mFillSystemDialogRibbonBtn{ nullptr };
 
-                ribbon::RibbonButton*      mPrintRibbonBtn{ nullptr };
-                ribbon::RibbonButton*      mPrintSystemDialogRibbonBtn{ nullptr };
                 QComboBox*                 mPrintTabDestCombo{ nullptr };
                 QLabel*                    mPrintTabStatusLabel{ nullptr };
-                QFrame*                    mPrintLiveDataNotice{ nullptr };
-                QLabel*                    mPrintLiveDataNoticeLabel{ nullptr };
 
                 QCheckBox*                 mViewGridCheck{ nullptr };
                 QCheckBox*                 mViewMarkupCheck{ nullptr };
@@ -367,11 +347,12 @@ namespace glabels
                 QAction*  fileSaveAsAction{ nullptr };
                 QAction*  fileShowEditorPageAction{ nullptr };
                 QAction*  fileShowPropertiesPageAction{ nullptr };
-                QAction*  fileShowMergePageAction{ nullptr };
-                QAction*  fileShowVariablesPageAction{ nullptr };
+                QAction*  labelVariablesAction{ nullptr };
                 QAction*  fileShowFillPageAction{ nullptr };
                 QAction*  fileShowPrintPageAction{ nullptr };
                 QAction*  fileShowDeployPageAction{ nullptr };
+                QAction*  fileExportRowsCsvAction{ nullptr };
+                QAction*  fileExportRowsExcelAction{ nullptr };
                 QAction*  fileTemplateDesignerAction{ nullptr };
                 QAction*  fileCloseAction{ nullptr };
                 QAction*  fileExitAction{ nullptr };

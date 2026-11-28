@@ -38,7 +38,6 @@ namespace glabels::ribbon
         {
                 Home,
                 Label,
-                Data,
                 Print,
                 Deploy,
                 View,
@@ -52,29 +51,18 @@ namespace glabels::ribbon
 
 
         ///
-        /// Sub-page selection within the Data tab
-        ///
-        enum class DataSubPage
-        {
-                Merge,
-                Variables,
-                Fill
-        };
-
-
-        ///
-        /// Stacked page identifiers matching MainWindow::mPages
+        /// Stacked page identifiers matching MainWindow::mPages.
+        /// Print is the rows-and-print page (FillView, formerly Data > Fill), with every option
+        /// of the old Print page.  There is no Merge, Variables or legacy Print page any more:
+        /// variables are edited in a dialog (Label tab, Content panel).
         ///
         enum class PageId
         {
                 Welcome    = 0,
                 Editor     = 1,
                 Properties = 2,
-                Merge      = 3,
-                Variables  = 4,
-                Print      = 5,
-                Fill       = 6,
-                Deploy     = 7
+                Print      = 3,
+                Deploy     = 4
         };
 
 
@@ -110,7 +98,7 @@ namespace glabels::ribbon
         /// Return the page to show for a given ribbon tab.
         /// View and Help return nullopt (stay on the current page).
         ///
-        std::optional<PageId> pageForTab( TabId tab, DataSubPage lastDataPage );
+        std::optional<PageId> pageForTab( TabId tab );
 
 
         ///
@@ -120,14 +108,8 @@ namespace glabels::ribbon
 
 
         ///
-        /// Return the DataSubPage for a Data-tab page, or nullopt for non-Data pages.
-        ///
-        std::optional<DataSubPage> dataSubPageForPage( PageId page );
-
-
-        ///
         /// True if contextual tab should be shown given the current page and selection.
-        /// Per SPEC 5.3: on Label, Data, Print, Deploy tabs no contextual tab is shown.
+        /// Per SPEC 5.3: on Label, Print, Deploy tabs no contextual tab is shown.
         ///
         bool shouldShowContextualTab( PageId currentPage, SelectionKind kind );
 

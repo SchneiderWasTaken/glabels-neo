@@ -44,8 +44,12 @@
 #include <QStringList>
 
 
+class QComboBox;
 class QFrame;
+class QHBoxLayout;
+class QKeyEvent;
 class QLabel;
+class QSpinBox;
 class QLineEdit;
 class QPushButton;
 class QToolButton;
@@ -91,19 +95,19 @@ namespace glabels
                 // and make those columns read-only.  Empty path = disabled.
                 void setKioskSource( const QString& path, const QStringList& lockedFields );
 
-                /// When true (hosted inside MainWindow under Data > Fill), row/IO/output
+                /// When true (hosted inside MainWindow as the Print tab's page), row/IO/output
                 /// actions live on the ribbon instead of inline toolbars.
                 /// Defaults to false so standalone glabels-fill kiosk keeps its inline controls.
                 void setRibbonHosted( bool hosted );
                 bool isRibbonHosted() const;
 
-                // External data source actions (mirrored on the Data > Fill ribbon)
+                // External data source actions (mirrored on the Print tab ribbon)
                 QToolButton* linkExternalSourceButton{ nullptr };
                 QToolButton* linkGoogleSheetsButton{ nullptr };
                 QToolButton* refreshExternalSourceButton{ nullptr };
 
                 // "Print history..." footer button (standalone kiosk).  The ribbon-hosted
-                // designer has its own button in the Data > Fill > Output group; both open the
+                // designer has its own button in the Print > Output group; both open the
                 // same dialog through onPrintHistoryClicked().
                 QPushButton* printHistoryButton{ nullptr };
 
@@ -113,6 +117,26 @@ namespace glabels
                 QCheckBox*   continueNumberingCheck{ nullptr };
                 QLabel*      nextValuesLabel{ nullptr };
                 QPushButton* resetNumberingButton{ nullptr };
+
+                // Print options (the footer's second row): every option of the old Print page.
+                // Copies repeats the whole job; collation and groups only matter with more than
+                // one copy.  Defaults are today's Fill behaviour: 1 copy, collated, contiguous.
+                // Runtime only, like the old page: nothing is saved.
+                QSpinBox*    copiesSpin{ nullptr };
+                QComboBox*   collateCombo{ nullptr };      // 0 = collated, 1 = uncollated
+                QComboBox*   groupsCombo{ nullptr };       // 0 = contiguous, 1 = each group on a new page
+                QCheckBox*   printOutlinesCheck{ nullptr };
+                QCheckBox*   printCropMarksCheck{ nullptr };
+                QCheckBox*   printReverseCheck{ nullptr };
+
+                // "Expand preview" in the Sheet preview header: the preview takes the page's
+                // full width (rows hidden), "Back to rows" or Esc returns.
+                QToolButton* expandPreviewButton{ nullptr };
+                void setPreviewExpanded( bool expanded );
+                bool isPreviewExpanded() const;
+
+                /// The renderer behind the preview and every print path (read-only, for tests).
+                const model::PageRenderer& renderer() const { return mRenderer; }
 
                 /// Name -> value overrides the next job starts its counting variables
                 /// (Increment other than NEVER) from: where the previous job ended
@@ -169,6 +193,9 @@ namespace glabels
 
         signals:
                 void printAvailabilityChanged( bool canPrint );
+
+                /// The number of rows in the table may have changed (File > Export rows ...).
+                void fillRowCountChanged( int rowCount );
                 void externalSourceStateChanged( bool hasSource, bool isRefreshing );
 
                 /// Source name and sync status, for the Data panel.  isError: status is a problem.
@@ -228,6 +255,7 @@ namespace glabels
         protected:
                 void showEvent( QShowEvent* event ) override;
                 void hideEvent( QHideEvent* event ) override;
+                void keyPressEvent( QKeyEvent* event ) override;   // Esc leaves the expanded preview
 
 
                 /////////////////////////////////
@@ -258,6 +286,15 @@ namespace glabels
 
                 void applyNumberingOverrides();
                 void updateNumberingCaption();
+
+                /// Copies, collation, groups, start position, outlines, crop marks, reverse
+                /// into mRenderer (preview and every print path).
+                void applyPrintOptions();
+                QWidget* createPrintOptionsRow();
+
+                /// A label from the old Merge page (a merge with keys, no rows yet): bring its
+                /// selected records in as rows so it prints from here.
+                void seedRowsFromLegacyMerge();
 
                 void importRows( const QList<QMap<QString,QString>>& rows,
                                  const QStringList& header );
@@ -301,6 +338,11 @@ namespace glabels
                 QLineEdit*               mFilterEdit{ nullptr };
                 QToolButton*             mFilterClearButton{ nullptr };
                 QLabel*                  mFilterCountLabel{ nullptr };
+
+                QWidget*                 mRowsPane{ nullptr };
+                QWidget*                 mPreviewCard{ nullptr };
+                QHBoxLayout*             mMiddleRow{ nullptr };
+                bool                     mPreviewExpanded{ false };
 
                 QFrame*                  mUnmappedStrip{ nullptr };
                 QLabel*                  mUnmappedLabel{ nullptr };

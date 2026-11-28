@@ -137,6 +137,12 @@ namespace glabels::model
                 static void setSnapSafeArea( bool enabled );
                 // --- end snapping & guides ---
 
+                // --- experimental features ---
+                /// Show the Deploy ribbon tab (build a kiosk).  Off by default.
+                static bool enableDeploy();
+                static void setEnableDeploy( bool enabled );
+                // --- end experimental features ---
+
                 // --- external data sources ---
                 static bool keepPrintHistory();
                 static void setKeepPrintHistory( bool enabled );

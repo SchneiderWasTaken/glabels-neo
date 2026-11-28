@@ -61,7 +61,7 @@ namespace glabels::ribbon
         }
 
 
-        std::optional<PageId> pageForTab( TabId tab, DataSubPage lastDataPage )
+        std::optional<PageId> pageForTab( TabId tab )
         {
                 switch ( tab )
                 {
@@ -75,15 +75,6 @@ namespace glabels::ribbon
 
                 case TabId::Label:
                         return PageId::Properties;
-
-                case TabId::Data:
-                        switch ( lastDataPage )
-                        {
-                        case DataSubPage::Merge:     return PageId::Merge;
-                        case DataSubPage::Variables: return PageId::Variables;
-                        case DataSubPage::Fill:      return PageId::Fill;
-                        }
-                        return PageId::Merge;
 
                 case TabId::Print:
                         return PageId::Print;
@@ -106,25 +97,10 @@ namespace glabels::ribbon
                 case PageId::Welcome:    return TabId::Home;
                 case PageId::Editor:     return TabId::Home;
                 case PageId::Properties: return TabId::Label;
-                case PageId::Merge:      return TabId::Data;
-                case PageId::Variables:  return TabId::Data;
-                case PageId::Fill:       return TabId::Data;
                 case PageId::Print:      return TabId::Print;
                 case PageId::Deploy:     return TabId::Deploy;
                 }
                 return TabId::Home;
-        }
-
-
-        std::optional<DataSubPage> dataSubPageForPage( PageId page )
-        {
-                switch ( page )
-                {
-                case PageId::Merge:     return DataSubPage::Merge;
-                case PageId::Variables: return DataSubPage::Variables;
-                case PageId::Fill:      return DataSubPage::Fill;
-                default:                return std::nullopt;
-                }
         }
 
 

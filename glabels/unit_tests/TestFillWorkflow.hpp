@@ -32,9 +32,12 @@ class TestFillWorkflow : public QObject
 private slots:
         void initTestCase();
 
-        void dataTabDefaultsToFillForPlainLabel();
-        void dataTabOpensMergeForLegacyMerge();
-        void fillCheckAllUncheckAllAndZebraAvailability();
+        void printTabShowsTheFillPage();
+        void printPageBringsInLegacyMergeRecords();
+        void printOptionsChangeWhatPrints();
+        void expandPreviewShowsTheWholeSheet();
+        void fileMenuExportsRowsOnlyWithRows();
+        void fillCheckAllUncheckAllAndPrintAvailability();
         void fillQuantityZeroPrintsNoLabels();
         void printingMovesStartPositionAndRemembersWhatWasPrinted();
         void fillRowFilterHidesWithoutChangingPrint();

@@ -55,6 +55,10 @@ namespace glabels
                 /////////////////////////////////
                 void setModel( model::Model* model, UndoRedoModel* undoRedoModel );
 
+                /// Hosted in the Variables dialog (Label tab, Content panel): shows its own
+                /// Add / Edit / Delete buttons and drops the page title.
+                void setDialogHosted( bool hosted );
+
 
                 /////////////////////////////////
                 // Slots

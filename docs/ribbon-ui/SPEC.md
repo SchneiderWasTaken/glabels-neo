@@ -92,6 +92,18 @@ Everything in the mockups is P0 unless this file says otherwise. Items marked **
 | **Help** | stays on the current page | F1 opens the manual |
 | (contextual) **Text / Barcode / Image / Shape / Line** | Editor | |
 
+> **Update (2026-11, owner decision).** The tabs are now **Home, Label, Print, (Deploy), View,
+> Help**. The Data tab is gone: **Print** shows the former Data > Fill page (`FillView`,
+> `PageId::Print`; Ctrl+P, Ctrl+5 kept as an alias) with ribbon groups Rows, Live data, Output
+> (Print, System dialog..., Print history...) and Printer. Every option of the old Print page
+> (copies, collation, groups, outlines, crop marks, reverse) is in the page footer under
+> "Print options"; `PrintView` is no longer reachable. Merge has no page (legacy merge files
+> still load; their selected records come in as rows). Variables are a modal dialog from
+> **Label > Data > Variables...** (Ctrl+4) and the Content panel's **Manage...**. Import is on
+> Home > Connect, export on **File > Export rows as CSV / Excel...**. "Send to Zebra" is gone
+> (Print still routes Zebra printers to ZPL). **Deploy** is hidden unless Preferences >
+> Advanced > "Enable Deploy (experimental)" is on (applied live).
+
 The `fileShowEditorPageAction` ... `fileShowDeployPageAction` actions keep existing and now
 select the matching ribbon tab (and page). Tab and page are always in sync.
 

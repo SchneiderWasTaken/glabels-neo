@@ -28,6 +28,7 @@
 #include "theme/Theme.hpp"
 #include "theme/ThemeScheme.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFileDialog>
 #include <QGroupBox>
@@ -164,8 +165,44 @@ namespace glabels
 
                 tabWidget->addTab( new UpdatePreferencesPage( tabWidget ), tr("Updates") );
 
+                addAdvancedPage();
+
                 connect( model::Settings::instance(), SIGNAL(changed()),
                          this, SLOT(onSettingsChanged()) );
+        }
+
+
+        ///
+        /// Advanced tab: experimental features, off by default.  Applied live (the Deploy tab
+        /// appears or disappears in every open window).
+        ///
+        void PreferencesDialog::addAdvancedPage()
+        {
+                auto* page = new QWidget( tabWidget );
+                auto* pageLayout = new QVBoxLayout( page );
+
+                auto* group = new QGroupBox( tr( "Experimental features" ), page );
+                group->setObjectName( QStringLiteral( "advancedExperimentalGroup" ) );
+                group->setProperty( "role", QStringLiteral( "card" ) );
+                auto* layout = new QVBoxLayout( group );
+
+                auto* deployCheck = new QCheckBox( tr( "Enable Deploy (experimental)" ), group );
+                deployCheck->setObjectName( QStringLiteral( "enableDeployCheck" ) );
+                deployCheck->setToolTip( tr( "Show the Deploy tab, which builds a single-file kiosk program from a label." ) );
+                deployCheck->setChecked( model::Settings::enableDeploy() );
+                layout->addWidget( deployCheck );
+
+                pageLayout->addWidget( group );
+                pageLayout->addStretch( 1 );
+                tabWidget->addTab( page, tr( "Advanced" ) );
+
+                connect( deployCheck, &QCheckBox::toggled, this, []( bool on )
+                {
+                        if ( on != model::Settings::enableDeploy() )
+                        {
+                                model::Settings::setEnableDeploy( on );
+                        }
+                } );
         }
 
 

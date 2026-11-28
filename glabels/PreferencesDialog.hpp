@@ -47,6 +47,7 @@ namespace glabels
                 /////////////////////////////////
         private:
                 void addThemePicker();
+                void addAdvancedPage();
 
         private slots:
                 void onUnitsRadiosChanged();

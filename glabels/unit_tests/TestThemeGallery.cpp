@@ -499,16 +499,22 @@ void TestThemeGallery::mainWindowScreens()
                 // Pages
                 bar->setCurrentTab( TabId::Label );
                 save( window.get(), "s09-label-tab" );
-                QVERIFY( QMetaObject::invokeMethod( window.get(), "fileShowMergePage" ) );
-                save( window.get(), "s10-data-merge" );
-                QVERIFY( QMetaObject::invokeMethod( window.get(), "fileShowVariablesPage" ) );
-                save( window.get(), "s11-data-variables" );
+                // Variables: a modal dialog over the label (no Variables page any more)
+                if ( auto* varsDialog = window->variablesDialog() )
+                {
+                        varsDialog->open();
+                        QVERIFY( QTest::qWaitForWindowExposed( varsDialog ) );
+                        save( varsDialog, "s11-variables-dialog" );
+                        varsDialog->reject();
+                }
                 QVERIFY( QMetaObject::invokeMethod( window.get(), "fileShowFillPage" ) );
-                save( window.get(), "s12-data-fill" );
-                bar->setCurrentTab( TabId::Print );
                 save( window.get(), "s13-print" );
+                // Deploy is behind a preference (off by default)
+                const bool deployWas = model::Settings::enableDeploy();
+                model::Settings::setEnableDeploy( true );
                 bar->setCurrentTab( TabId::Deploy );
                 save( window.get(), "s14-deploy" );
+                model::Settings::setEnableDeploy( deployWas );
                 bar->setCurrentTab( TabId::Home );
                 bar->setCurrentTab( TabId::View );
                 save( window.get(), "s15-view-tab" );

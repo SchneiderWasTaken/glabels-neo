@@ -55,7 +55,9 @@
 #include <QPrintDialog>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QKeyEvent>
 #include <QRegularExpression>
+#include <QSpinBox>
 #include <QTableWidgetItem>
 #include <QTextStream>
 #include <QToolButton>
@@ -174,7 +176,6 @@ namespace glabels
                 leftLayout->removeItem( destinationLayout );
                 leftLayout->removeItem( startLayout );
                 leftLayout->removeWidget( printButton );
-                leftLayout->removeWidget( zplButton );
                 leftLayout->removeWidget( printDescriptionLabel );
                 leftLayout->removeWidget( systemDialogButton );
                 previewLayout->removeWidget( preview );
@@ -321,19 +322,36 @@ namespace glabels
                 // Middle row: jobs table on left, Sheet preview card on workWell on right (s12)
                 auto* middleRow = new QHBoxLayout();
                 middleRow->setSpacing( 16 );
-                auto* tableCol = new QVBoxLayout();
+                mMiddleRow = middleRow;
+                mRowsPane = new QWidget( this );
+                auto* tableCol = new QVBoxLayout( mRowsPane );
                 tableCol->setContentsMargins( 0, 0, 0, 0 );
                 tableCol->setSpacing( 6 );
                 tableCol->addLayout( filterRow );
                 tableCol->addWidget( jobsTable, 1 );
-                middleRow->addLayout( tableCol, 1 );
+                middleRow->addWidget( mRowsPane, 1 );
 
                 auto* previewCard = new QGroupBox( tr("Sheet preview"), this );
+                mPreviewCard = previewCard;
                 previewCard->setProperty( "role", QStringLiteral( "card" ) );
                 previewCard->setFixedWidth( 360 );
                 auto* cardLayout = new QVBoxLayout( previewCard );
                 cardLayout->setContentsMargins( 0, 0, 0, 0 );
                 cardLayout->setSpacing( 0 );
+
+                // Preview header: "Expand preview" shows the whole sheet as large as the page
+                // allows; the same button reads "Back to rows" while expanded (Esc too).
+                auto* previewHeader = new QHBoxLayout();
+                previewHeader->setContentsMargins( 12, 4, 8, 4 );
+                previewHeader->addStretch( 1 );
+                expandPreviewButton = new QToolButton( previewCard );
+                expandPreviewButton->setObjectName( QStringLiteral( "expandPreviewButton" ) );
+                expandPreviewButton->setToolButtonStyle( Qt::ToolButtonTextOnly );
+                expandPreviewButton->setFocusPolicy( Qt::StrongFocus );
+                previewHeader->addWidget( expandPreviewButton, 0 );
+                cardLayout->addLayout( previewHeader );
+                connect( expandPreviewButton, &QToolButton::clicked,
+                         this, [this]() { setPreviewExpanded( !mPreviewExpanded ); } );
 
                 auto* well = new QFrame( previewCard );
                 well->setProperty( "role", QStringLiteral( "workWell" ) );
@@ -382,11 +400,14 @@ namespace glabels
                 footerRow->addSpacing( 8 );
                 footerRow->addWidget( printDescriptionLabel, 1, Qt::AlignVCenter );
                 footerRow->addWidget( printButton, 0, Qt::AlignVCenter );
-                footerRow->addWidget( zplButton, 0, Qt::AlignVCenter );
                 footerRow->addWidget( systemDialogButton, 0, Qt::AlignVCenter );
                 printHistoryButton = new QPushButton( tr( "Print history..." ), this );
                 footerRow->addWidget( printHistoryButton, 0, Qt::AlignVCenter );
                 mainCol->addLayout( footerRow );
+
+                // Second footer row: the print options of the old Print page
+                mainCol->addWidget( createPrintOptionsRow() );
+                setPreviewExpanded( false );   // sets the button text and tooltip
 
                 connect( printHistoryButton, &QPushButton::clicked, this, &FillView::onPrintHistoryClicked );
 
@@ -573,7 +594,6 @@ namespace glabels
                         refreshExternalSourceButton->setVisible( showInline );
                 }
                 printButton->setVisible( showInline );
-                zplButton->setVisible( showInline );
                 systemDialogButton->setVisible( showInline );
                 if ( printHistoryButton )
                 {
@@ -805,6 +825,7 @@ namespace glabels
                 if ( mModel )
                 {
                         installFillMerge();
+                        seedRowsFromLegacyMerge();
                         onFormChanged();
                 }
         }
@@ -817,6 +838,18 @@ namespace glabels
         {
                 QWidget::hideEvent( event );
                 restoreMerge();
+        }
+
+
+        void FillView::keyPressEvent( QKeyEvent* event )
+        {
+                if ( mPreviewExpanded && event->key() == Qt::Key_Escape )
+                {
+                        setPreviewExpanded( false );
+                        event->accept();
+                        return;
+                }
+                QWidget::keyPressEvent( event );
         }
 
 
@@ -979,10 +1012,7 @@ namespace glabels
                         }
                 }
 
-                mRenderer.setStartItem( startPositionSpin->value() - 1 );
-                mRenderer.setIsCollated( true );
-                mRenderer.setAreGroupsContiguous( true );
-                mRenderer.setNCopies( 1 );
+                applyPrintOptions();
                 applyNumberingOverrides();
 
                 updateView();
@@ -1034,7 +1064,7 @@ namespace glabels
                 }
                 if ( mRibbonHosted && nItems > 0 )
                 {
-                        desc += QStringLiteral( " " ) + tr("Print and Send to Zebra are on the ribbon.");
+                        desc += QStringLiteral( " " ) + tr("Print is on the ribbon.");
                 }
                 printDescriptionLabel->setText( desc );
 
@@ -1047,8 +1077,8 @@ namespace glabels
                 bool canPrint = mJobsModel.checkedQuantity() > 0;
                 printButton->setEnabled( canPrint );
                 systemDialogButton->setEnabled( canPrint );
-                zplButton->setEnabled( canPrint );
                 emit printAvailabilityChanged( canPrint );
+                emit fillRowCountChanged( mJobsModel.rowCount() );
 
                 mRenderer.setIPage( pageSpin->value() - 1 );
         }
@@ -1436,6 +1466,159 @@ namespace glabels
 
 
         ///
+        /// The print options row: everything the old Print page offered beyond the rows and
+        /// the start position (copies, collation, groups, outlines, crop marks, reverse).
+        /// The old page's print range (whole sheets / positions from-to) is the rows'
+        /// quantities plus Start at position and Copies here.
+        ///
+        QWidget* FillView::createPrintOptionsRow()
+        {
+                auto* row = new QWidget( this );
+                row->setObjectName( QStringLiteral( "printOptionsRow" ) );
+                auto* layout = new QHBoxLayout( row );
+                layout->setContentsMargins( 0, 0, 0, 0 );
+                layout->setSpacing( 10 );
+
+                auto* caption = new QLabel( tr( "Print options" ), row );
+                caption->setProperty( "role", QStringLiteral( "caption" ) );
+                layout->addWidget( caption, 0, Qt::AlignVCenter );
+
+                auto* copiesLabel = new QLabel( tr( "Copies:" ), row );
+                copiesSpin = new QSpinBox( row );
+                copiesSpin->setObjectName( QStringLiteral( "copiesSpin" ) );
+                copiesSpin->setRange( 1, 9999 );
+                copiesSpin->setValue( 1 );
+                copiesSpin->setAccessibleName( tr( "Copies" ) );
+                copiesSpin->setToolTip( tr( "Print the whole job this many times." ) );
+                copiesLabel->setBuddy( copiesSpin );
+                layout->addWidget( copiesLabel, 0, Qt::AlignVCenter );
+                layout->addWidget( copiesSpin, 0, Qt::AlignVCenter );
+
+                collateCombo = new QComboBox( row );
+                collateCombo->setObjectName( QStringLiteral( "collateCombo" ) );
+                collateCombo->addItem( tr( "Collated (1,2,3 1,2,3)" ) );
+                collateCombo->addItem( tr( "Uncollated (1,1 2,2 3,3)" ) );
+                collateCombo->setAccessibleName( tr( "Collation" ) );
+                collateCombo->setToolTip( tr( "With more than one copy: print each set in order, or every copy of a row together." ) );
+                layout->addWidget( collateCombo, 0, Qt::AlignVCenter );
+
+                groupsCombo = new QComboBox( row );
+                groupsCombo->setObjectName( QStringLiteral( "groupsCombo" ) );
+                groupsCombo->addItem( tr( "Groups are contiguous" ) );
+                groupsCombo->addItem( tr( "Groups start on a new page" ) );
+                groupsCombo->setAccessibleName( tr( "Groups" ) );
+                groupsCombo->setToolTip( tr( "With more than one copy: a group is one set (collated) or all copies of one row (uncollated). "
+                                             "Groups can follow each other or each start on a new sheet." ) );
+                layout->addWidget( groupsCombo, 0, Qt::AlignVCenter );
+
+                layout->addSpacing( 6 );
+                printOutlinesCheck = new QCheckBox( tr( "Print outlines" ), row );
+                printOutlinesCheck->setObjectName( QStringLiteral( "printOutlinesCheck" ) );
+                printCropMarksCheck = new QCheckBox( tr( "Print crop marks" ), row );
+                printCropMarksCheck->setObjectName( QStringLiteral( "printCropMarksCheck" ) );
+                printReverseCheck = new QCheckBox( tr( "Print in reverse (a mirror image)" ), row );
+                printReverseCheck->setObjectName( QStringLiteral( "printReverseCheck" ) );
+                layout->addWidget( printOutlinesCheck, 0, Qt::AlignVCenter );
+                layout->addWidget( printCropMarksCheck, 0, Qt::AlignVCenter );
+                layout->addWidget( printReverseCheck, 0, Qt::AlignVCenter );
+                layout->addStretch( 1 );
+
+                auto refresh = [this]() { onFormChanged(); };
+                connect( copiesSpin, QOverload<int>::of( &QSpinBox::valueChanged ), this, refresh );
+                connect( collateCombo, QOverload<int>::of( &QComboBox::currentIndexChanged ), this, refresh );
+                connect( groupsCombo, QOverload<int>::of( &QComboBox::currentIndexChanged ), this, refresh );
+                connect( printOutlinesCheck, &QCheckBox::toggled, this, refresh );
+                connect( printCropMarksCheck, &QCheckBox::toggled, this, refresh );
+                connect( printReverseCheck, &QCheckBox::toggled, this, refresh );
+
+                return row;
+        }
+
+
+        ///
+        /// Push the print options into the renderer behind the preview and every print path.
+        ///
+        void FillView::applyPrintOptions()
+        {
+                const int  copies     = copiesSpin ? copiesSpin->value() : 1;
+                const bool manyCopies = copies > 1;
+                if ( collateCombo ) collateCombo->setEnabled( manyCopies );
+                if ( groupsCombo )  groupsCombo->setEnabled( manyCopies );
+
+                mRenderer.setStartItem( startPositionSpin->value() - 1 );
+                mRenderer.setNCopies( copies );
+                mRenderer.setIsCollated( !collateCombo || collateCombo->currentIndex() == 0 );
+                mRenderer.setAreGroupsContiguous( !groupsCombo || groupsCombo->currentIndex() == 0 );
+                mRenderer.setPrintOutlines( printOutlinesCheck && printOutlinesCheck->isChecked() );
+                mRenderer.setPrintCropMarks( printCropMarksCheck && printCropMarksCheck->isChecked() );
+                mRenderer.setPrintReverse( printReverseCheck && printReverseCheck->isChecked() );
+        }
+
+
+        void FillView::setPreviewExpanded( bool expanded )
+        {
+                mPreviewExpanded = expanded;
+                if ( mRowsPane )
+                {
+                        mRowsPane->setVisible( !expanded );
+                }
+                if ( mPreviewCard )
+                {
+                        if ( expanded )
+                        {
+                                mPreviewCard->setMinimumWidth( 360 );
+                                mPreviewCard->setMaximumWidth( QWIDGETSIZE_MAX );
+                        }
+                        else
+                        {
+                                mPreviewCard->setFixedWidth( 360 );
+                        }
+                        if ( mMiddleRow )
+                        {
+                                mMiddleRow->setStretchFactor( mPreviewCard, expanded ? 1 : 0 );
+                        }
+                }
+                if ( expandPreviewButton )
+                {
+                        expandPreviewButton->setText( expanded ? tr( "Back to rows" ) : tr( "Expand preview" ) );
+                        expandPreviewButton->setToolTip( expanded
+                                ? tr( "Show the rows again (Esc)" )
+                                : tr( "Show the whole sheet as large as the page allows" ) );
+                        expandPreviewButton->setAccessibleName( expandPreviewButton->text() );
+                }
+                if ( expanded && expandPreviewButton && isVisible() )
+                {
+                        expandPreviewButton->setFocus( Qt::OtherFocusReason );
+                }
+        }
+
+
+        bool FillView::isPreviewExpanded() const
+        {
+                return mPreviewExpanded;
+        }
+
+
+        void FillView::seedRowsFromLegacyMerge()
+        {
+                if ( !mModel || !mSavedMerge || mSavedMerge->keys().isEmpty() || mJobsModel.rowCount() > 0
+                     || mModel->externalDataSource().isValid() || !mKioskSourcePath.isEmpty() )
+                {
+                        return;
+                }
+                QList<QMap<QString,QString>> rows;
+                for ( const auto& record : mSavedMerge->selectedRecords() )
+                {
+                        rows.append( record );
+                }
+                if ( !rows.isEmpty() )
+                {
+                        importRows( rows, mSavedMerge->keys() );
+                }
+        }
+
+
+        ///
         /// Show what the next job starts the counters from.  The widgets stay hidden for
         /// labels without counting variables, and the caption elides long lists.
         ///
@@ -1640,10 +1823,7 @@ namespace glabels
                 QStringList fields = mJobsModel.fieldNames();
                 QList<merge::Record> records = buildRecords( checkedJobs() );
                 fm->setRecords( fields, records );
-                mRenderer.setStartItem( startPositionSpin->value() - 1 );
-                mRenderer.setIsCollated( true );
-                mRenderer.setAreGroupsContiguous( true );
-                mRenderer.setNCopies( 1 );
+                applyPrintOptions();
                 mBlocked = false;
 
                 auto printerName = destinationCombo->currentText();
@@ -1671,7 +1851,7 @@ namespace glabels
                         printer.setColorMode( QPrinter::Color );
                         mRenderer.print( &printer );
                         model::Settings::setRecentPrinter( printerName );
-                        notePrinted( mJobsModel.checkedQuantity(), true, PrintHistory::DestinationKind::Printer, printerName );
+                        notePrinted( mRenderer.nItems(), true, PrintHistory::DestinationKind::Printer, printerName );
                 }
                 else
                 {
@@ -1685,7 +1865,7 @@ namespace glabels
                                 printer.setOutputFileName( fileName );
                                 printer.setOutputFormat( QPrinter::PdfFormat );
                                 mRenderer.print( &printer );
-                                notePrinted( mJobsModel.checkedQuantity(), true, PrintHistory::DestinationKind::Pdf, tr("PDF file") );
+                                notePrinted( mRenderer.nItems(), true, PrintHistory::DestinationKind::Pdf, tr("PDF file") );
                         }
                 }
 
@@ -1708,10 +1888,7 @@ namespace glabels
 
                 mBlocked = true;
                 fm->setRecords( mJobsModel.fieldNames(), buildRecords( checkedJobs() ) );
-                mRenderer.setStartItem( startPositionSpin->value() - 1 );
-                mRenderer.setIsCollated( true );
-                mRenderer.setAreGroupsContiguous( true );
-                mRenderer.setNCopies( 1 );
+                applyPrintOptions();
                 mBlocked = false;
 
                 auto printerInfo = QPrinterInfo::printerInfo( destinationCombo->currentText() );
@@ -1726,7 +1903,7 @@ namespace glabels
                 if ( printDialog.exec() == QDialog::Accepted )
                 {
                         mRenderer.print( &printer );
-                        notePrinted( mJobsModel.checkedQuantity(), true, PrintHistory::DestinationKind::SystemDialog, printer.printerName() );
+                        notePrinted( mRenderer.nItems(), true, PrintHistory::DestinationKind::SystemDialog, printer.printerName() );
                         if ( !printer.printerName().isEmpty() )
                         {
                                 model::Settings::setRecentPrinter( printer.printerName() );

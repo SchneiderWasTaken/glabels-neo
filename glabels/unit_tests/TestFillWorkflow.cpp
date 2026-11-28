@@ -25,6 +25,7 @@
 #include "FillMerge.hpp"
 #include "FillView.hpp"
 #include "MainWindow.hpp"
+#include "ribbon/Backstage.hpp"
 #include "ribbon/RibbonBar.hpp"
 #include "ribbon/RibbonTypes.hpp"
 
@@ -32,11 +33,26 @@
 #include "merge/Factory.hpp"
 #include "merge/Record.hpp"
 #include "model/Db.hpp"
+#include "model/FrameRect.hpp"
+#include "model/Layout.hpp"
+#include "model/ColorNode.hpp"
 #include "model/Model.hpp"
+#include "model/ModelBarcodeObject.hpp"
+#include "model/ModelBoxObject.hpp"
+#include "model/ModelTextObject.hpp"
 #include "model/PageRenderer.hpp"
 #include "model/Settings.hpp"
+#include "model/Template.hpp"
 #include "model/Variable.hpp"
 #include "model/XmlLabelCreator.hpp"
+
+#include <QAction>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QImage>
+#include <QPainter>
+#include <QSpinBox>
+#include <QToolButton>
 
 
 using namespace glabels;
@@ -53,7 +69,60 @@ void TestFillWorkflow::initTestCase()
 }
 
 
-void TestFillWorkflow::dataTabDefaultsToFillForPlainLabel()
+namespace
+{
+        // A 2 x 3 sheet with margins, so outlines and crop marks both draw something
+        model::Template makeSheetTemplate()
+        {
+                model::Template tmpl( "Test", "FILL-6", "Fill test sheet",
+                                      "US-Letter", model::Distance::in( 8.5 ), model::Distance::in( 11.0 ) );
+                model::FrameRect frame( model::Distance::pt( 200 ), model::Distance::pt( 100 ),
+                                        model::Distance::pt( 6 ), model::Distance::pt( 0 ), model::Distance::pt( 0 ) );
+                frame.addLayout( model::Layout( 2, 3, model::Distance::pt( 54 ), model::Distance::pt( 54 ),
+                                                model::Distance::pt( 220 ), model::Distance::pt( 120 ) ) );
+                tmpl.addFrame( frame );
+                return tmpl;
+        }
+
+        // A label with one ${name} field.  The field also drives a barcode (bars render without
+        // fonts, which test machines may lack), and a box sits at the top left so the label is
+        // not mirror-symmetric.
+        void addNameText( model::Model& model )
+        {
+                auto* text = new model::ModelTextObject();
+                text->setText( QStringLiteral( "${name}" ) );
+                text->setPosition( model::Distance::pt( 6 ), model::Distance::pt( 6 ) );
+                text->setSize( model::Distance::pt( 120 ), model::Distance::pt( 30 ) );
+                model.addObject( text );
+
+                auto* barcode = new model::ModelBarcodeObject();
+                barcode->setBcData( QStringLiteral( "${name}" ) );
+                barcode->setBcTextFlag( false );
+                barcode->setPosition( model::Distance::pt( 20 ), model::Distance::pt( 40 ) );
+                barcode->setSize( model::Distance::pt( 150 ), model::Distance::pt( 50 ) );
+                model.addObject( barcode );
+
+                auto* box = new model::ModelBoxObject();
+                box->setPosition( model::Distance::pt( 4 ), model::Distance::pt( 4 ) );
+                box->setSize( model::Distance::pt( 30 ), model::Distance::pt( 20 ) );
+                box->setFillColorNode( model::ColorNode( QColor( Qt::black ) ) );
+                model.addObject( box );
+        }
+
+        QImage renderFirstPage( const FillView& fv )
+        {
+                const QRectF r = fv.renderer().pageRect();
+                QImage img( r.size().toSize(), QImage::Format_ARGB32 );
+                img.fill( Qt::white );
+                QPainter p( &img );
+                fv.renderer().printPage( &p, 0 );
+                p.end();
+                return img;
+        }
+}
+
+
+void TestFillWorkflow::printTabShowsTheFillPage()
 {
         MainWindow win;
         auto* model = new model::Model();
@@ -65,36 +134,220 @@ void TestFillWorkflow::dataTabDefaultsToFillForPlainLabel()
         model->setTmplate( templates.first() );
         win.setModel( model );
 
-        // A plain label with no legacy merge keys opens the Data tab on the Fill sub-page.
-        win.ribbonBar()->setCurrentTab( TabId::Data, true );
-        QCOMPARE( win.pageStack()->currentIndex(), static_cast<int>( PageId::Fill ) );
+        // The Print tab is the rows-and-print page (the former Data > Fill); there is no Data tab
+        win.ribbonBar()->setCurrentTab( TabId::Print, true );
+        QCOMPARE( win.pageStack()->currentIndex(), static_cast<int>( PageId::Print ) );
+        QCOMPARE( win.pageStack()->currentWidget(), static_cast<QWidget*>( win.fillView() ) );
+        QCOMPARE( win.pageStack()->count(), 5 );   // Welcome, Editor, Properties, Print, Deploy
 }
 
 
-void TestFillWorkflow::dataTabOpensMergeForLegacyMerge()
+void TestFillWorkflow::printPageBringsInLegacyMergeRecords()
 {
-        MainWindow win;
-        auto* model = new model::Model();
-        const auto& templates = model::Db::templates();
-        if ( templates.isEmpty() )
-        {
-                QSKIP( "No templates available in this build." );
-        }
-        model->setTmplate( templates.first() );
+        model::Model model;
+        model.setTmplate( makeSheetTemplate() );
+        addNameText( model );
 
-        // A legacy merge source with keys (e.g. a CSV file) must still open on Merge.
+        // A legacy merge with keys (e.g. a CSV file chosen on the old Merge page): it stays on
+        // the model, and the Print page brings its selected records in as rows.
         auto* merge = new FillMerge();
-        merge->setRecords( QStringList{ QStringLiteral( "name" ) }, QList<merge::Record>() );
-        model->setMerge( merge );
+        QList<merge::Record> records;
+        for ( const QString& n : { QStringLiteral( "Ann" ), QStringLiteral( "Bob" ), QStringLiteral( "Cy" ) } )
+        {
+                merge::Record r;
+                r.insert( QStringLiteral( "name" ), n );
+                records.append( r );
+        }
+        merge->setRecords( QStringList{ QStringLiteral( "name" ) }, records );
+        model.setMerge( merge );
+        const int selected = model.merge()->selectedRecords().size();
+        QVERIFY( selected > 0 );
 
-        win.setModel( model );
+        FillView fv;
+        fv.setModel( &model );
+        QCOMPARE( fv.fillRowCount(), 0 );
+        fv.show();
+        QCOMPARE( fv.fillRowCount(), selected );
+        QVERIFY( fv.printButton->isEnabled() );
 
-        win.ribbonBar()->setCurrentTab( TabId::Data, true );
-        QCOMPARE( win.pageStack()->currentIndex(), static_cast<int>( PageId::Merge ) );
+        // Leaving the page puts the legacy merge back on the model (it is saved with the label)
+        fv.hide();
+        QVERIFY( model.merge()->keys().contains( QStringLiteral( "name" ) ) );
+        QCOMPARE( model.merge()->selectedRecords().size(), selected );
 }
 
 
-void TestFillWorkflow::fillCheckAllUncheckAllAndZebraAvailability()
+void TestFillWorkflow::printOptionsChangeWhatPrints()
+{
+        model::Model model;
+        model.setTmplate( makeSheetTemplate() );
+        addNameText( model );
+
+        FillView fv;
+        fv.setModel( &model );
+        fv.show();   // installs the fill merge: the renderer prints the rows
+
+        auto* jobsModel = qobject_cast<FillJobModel*>( fv.jobsTable->model() );
+        QVERIFY( jobsModel );
+        QVERIFY( jobsModel->fieldNames().contains( QStringLiteral( "name" ) ) );
+        QList<FillJob> jobs;
+        for ( const QString& n : { QStringLiteral( "AAAA" ), QStringLiteral( "WWWW" ) } )
+        {
+                FillJob j;
+                j.quantity = 1;
+                j.doPrint  = true;
+                j.values.insert( QStringLiteral( "name" ), n );
+                jobs.append( j );
+        }
+        jobsModel->setJobs( jobs );
+        fv.viewModeCombo->setCurrentIndex( 2 );   // All rows (refreshes the renderer)
+
+        // Defaults are today's Fill behaviour: one copy, collated, contiguous, no extras
+        QVERIFY( fv.copiesSpin && fv.collateCombo && fv.groupsCombo );
+        QCOMPARE( fv.copiesSpin->value(), 1 );
+        QCOMPARE( fv.collateCombo->currentIndex(), 0 );
+        QCOMPARE( fv.groupsCombo->currentIndex(), 0 );
+        QVERIFY( !fv.printOutlinesCheck->isChecked() );
+        QVERIFY( !fv.printCropMarksCheck->isChecked() );
+        QVERIFY( !fv.printReverseCheck->isChecked() );
+        QVERIFY( !fv.collateCombo->isEnabled() );   // only with more than one copy
+        QCOMPARE( fv.renderer().nItems(), 2 );
+        QCOMPARE( fv.renderer().nPages(), 1 );
+        const QImage baseline = renderFirstPage( fv );
+
+        // Copies repeat the whole job
+        fv.copiesSpin->setValue( 3 );
+        QCOMPARE( fv.renderer().nItems(), 6 );
+        QCOMPARE( fv.renderer().nPages(), 1 );
+        QVERIFY( fv.collateCombo->isEnabled() );
+        QVERIFY( fv.groupsCombo->isEnabled() );
+        const QImage collated = renderFirstPage( fv );
+
+        // Groups starting on a new page: three sets of two, one sheet each
+        fv.groupsCombo->setCurrentIndex( 1 );
+        QCOMPARE( fv.renderer().nItems(), 6 );
+        QCOMPARE( fv.renderer().nPages(), 3 );
+        fv.groupsCombo->setCurrentIndex( 0 );
+        QCOMPARE( fv.renderer().nPages(), 1 );
+
+        // Uncollated: AAAA AAAA AAAA WWWW WWWW WWWW instead of AAAA WWWW AAAA WWWW ...
+        fv.collateCombo->setCurrentIndex( 1 );
+        QCOMPARE( fv.renderer().nItems(), 6 );
+        QVERIFY( renderFirstPage( fv ) != collated );
+        fv.collateCombo->setCurrentIndex( 0 );
+        QCOMPARE( renderFirstPage( fv ), collated );
+
+        fv.copiesSpin->setValue( 1 );
+        QCOMPARE( renderFirstPage( fv ), baseline );
+
+        // Outlines, crop marks and reverse each change the printed page
+        for ( QCheckBox* option : { fv.printOutlinesCheck, fv.printCropMarksCheck, fv.printReverseCheck } )
+        {
+                option->setChecked( true );
+                QVERIFY2( renderFirstPage( fv ) != baseline, qPrintable( option->text() ) );
+                option->setChecked( false );
+                QVERIFY2( renderFirstPage( fv ) == baseline, qPrintable( option->text() ) );
+        }
+
+        // Start at position moves the job along the sheet
+        fv.startPositionSpin->setValue( 6 );
+        QCOMPARE( fv.renderer().nPages(), 2 );
+}
+
+
+void TestFillWorkflow::expandPreviewShowsTheWholeSheet()
+{
+        model::Model model;
+        model.setTmplate( makeSheetTemplate() );
+
+        FillView fv;
+        fv.setRibbonHosted( true );
+        fv.setModel( &model );
+        fv.resize( 1200, 800 );
+        fv.show();
+        fv.addRowButton->click();
+
+        QVERIFY( fv.expandPreviewButton );
+        QVERIFY( !fv.isPreviewExpanded() );
+        QCOMPARE( fv.expandPreviewButton->text(), QStringLiteral( "Expand preview" ) );
+        QVERIFY( !fv.expandPreviewButton->toolTip().isEmpty() );
+        QVERIFY( fv.jobsTable->isVisible() );
+        const int smallWidth = fv.preview->width();
+
+        fv.expandPreviewButton->click();
+        QVERIFY( fv.isPreviewExpanded() );
+        QCoreApplication::processEvents();
+        QVERIFY( !fv.jobsTable->isVisible() );
+        QCOMPARE( fv.expandPreviewButton->text(), QStringLiteral( "Back to rows" ) );
+        // The page navigation and the preview mode stay reachable
+        QVERIFY( fv.preview->isVisible() );
+        QVERIFY( fv.pageSpin->isVisible() );
+        QVERIFY( fv.viewModeCombo->isVisible() );
+        QVERIFY( fv.preview->width() > smallWidth );
+
+        // Still live: another row is another label on the sheet
+        const int itemsBefore = fv.renderer().nItems();
+        fv.addRowButton->click();
+        QCOMPARE( fv.renderer().nItems(), itemsBefore + 1 );
+
+        // Esc returns to the rows
+        QTest::keyClick( &fv, Qt::Key_Escape );
+        QVERIFY( !fv.isPreviewExpanded() );
+        QCoreApplication::processEvents();
+        QVERIFY( fv.jobsTable->isVisible() );
+        QCOMPARE( fv.expandPreviewButton->text(), QStringLiteral( "Expand preview" ) );
+}
+
+
+void TestFillWorkflow::fileMenuExportsRowsOnlyWithRows()
+{
+        MainWindow win;
+        auto* model = new model::Model();
+        model->setTmplate( makeSheetTemplate() );
+        win.setModel( model );
+
+        auto findAction = [&win]( const QString& name ) -> QAction*
+        {
+                for ( QAction* a : win.allWindowActions() )
+                {
+                        if ( a->objectName() == name ) return a;
+                }
+                return nullptr;
+        };
+
+        QList<QAction*> exports;
+        exports << findAction( QStringLiteral( "fileExportRowsCsvAction" ) );
+#ifndef GLABELS_FILL_NO_XLSX
+        exports << findAction( QStringLiteral( "fileExportRowsExcelAction" ) );
+#else
+        QVERIFY( !findAction( QStringLiteral( "fileExportRowsExcelAction" ) ) );
+#endif
+        for ( QAction* a : exports )
+        {
+                QVERIFY( a );
+                QVERIFY2( win.backstage()->boundActions().contains( a ), qPrintable( a->text() ) );   // on File
+                QVERIFY2( !a->isEnabled(), qPrintable( a->text() ) );   // no rows yet
+        }
+
+        // A row on the Print page enables them, from any tab
+        win.ribbonBar()->setCurrentTab( TabId::Home, true );
+        win.fillView()->addRowButton->click();
+        QCOMPARE( win.fillView()->fillRowCount(), 1 );
+        for ( QAction* a : exports )
+        {
+                QVERIFY2( a->isEnabled(), qPrintable( a->text() ) );
+        }
+
+        win.fillView()->clearButton->click();
+        QCOMPARE( win.fillView()->fillRowCount(), 0 );
+        for ( QAction* a : exports )
+        {
+                QVERIFY2( !a->isEnabled(), qPrintable( a->text() ) );
+        }
+}
+
+
+void TestFillWorkflow::fillCheckAllUncheckAllAndPrintAvailability()
 {
         model::Model model;
         const auto& templates = model::Db::templates();
@@ -107,26 +360,26 @@ void TestFillWorkflow::fillCheckAllUncheckAllAndZebraAvailability()
         FillView fv;
         fv.setModel( &model );
 
-        // No rows staged yet: nothing would print, so Print and Zebra are unavailable.
-        QVERIFY( !fv.zplButton->isEnabled() );
+        // No rows staged yet: nothing would print, so Print and the system dialog are unavailable.
         QVERIFY( !fv.printButton->isEnabled() );
+        QVERIFY( !fv.systemDialogButton->isEnabled() );
 
         // Two rows, Print-checked by default, restore availability.
         fv.addRowButton->click();
         fv.addRowButton->click();
         QCOMPARE( fv.fillRowCount(), 2 );
-        QVERIFY( fv.zplButton->isEnabled() );
         QVERIFY( fv.printButton->isEnabled() );
+        QVERIFY( fv.systemDialogButton->isEnabled() );
 
         // Uncheck all -> nothing would print.
         fv.uncheckAllRows();
-        QVERIFY( !fv.zplButton->isEnabled() );
         QVERIFY( !fv.printButton->isEnabled() );
+        QVERIFY( !fv.systemDialogButton->isEnabled() );
 
         // Check all -> rows print again.
         fv.checkAllRows();
-        QVERIFY( fv.zplButton->isEnabled() );
         QVERIFY( fv.printButton->isEnabled() );
+        QVERIFY( fv.systemDialogButton->isEnabled() );
 }
 
 

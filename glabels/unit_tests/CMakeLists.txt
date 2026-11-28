@@ -150,11 +150,13 @@ add_test (NAME FillWorkflow COMMAND TestFillWorkflow)
 set_tests_properties (FillWorkflow PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 #=======================================
-# Captures the main window in many states for visual review; skipped unless GLABELS_UI_STATES is set
+# Captures the main window in many states for visual review (GLABELS_UI_STATES)
+# and the README Print-tab screenshots (GLABELS_README_SHOTS); skipped when unset
 #=======================================
 qt6_wrap_cpp (TestUiStates_moc_sources TestUiStates.hpp)
 add_executable (TestUiStates TestUiStates.cpp ${TestUiStates_moc_sources})
 target_include_directories (TestUiStates PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_compile_definitions (TestUiStates PRIVATE GLABELS_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries (TestUiStates glabels_lib glabels_resources Model Qt6::Test Qt6::Widgets)
 add_test (NAME UiStates COMMAND TestUiStates)
 set_tests_properties (UiStates PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

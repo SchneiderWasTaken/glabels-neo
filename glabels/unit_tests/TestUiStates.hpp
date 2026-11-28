@@ -29,7 +29,7 @@
 /// kind, data source states, print page states, modal dialogs) in both colour schemes and two window
 /// sizes, and writes a screenshot of each.  It checks nothing itself: the pictures are reviewed (by
 /// people and by image models) for overflow and bad rendering.  Skipped unless GLABELS_UI_STATES names
-/// an output folder.
+/// an output folder (or GLABELS_README_SHOTS for the README Print-tab screenshots).
 ///
 class TestUiStates : public QObject
 {
@@ -39,6 +39,7 @@ private slots:
         void initTestCase();
 
         void captureEveryState();
+        void captureReadmeFillShots();
 };
 
 

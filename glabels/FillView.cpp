@@ -599,6 +599,9 @@ namespace glabels
                         pagePrintButton->setVisible( mRibbonHosted );
                 }
 
+                // In the designer this page is the Print tab; the standalone kiosk keeps its own name for it
+                titleLabel->setText( mRibbonHosted ? tr( "Print" ) : tr( "Fill" ) );
+
                 // The ribbon's Printer group shows the destination: no second copy in the footer (the box
                 // stays, hidden, as the value everything reads)
                 destinationLabel->setVisible( showInline );
@@ -1661,7 +1664,7 @@ namespace glabels
                 }
                 if ( preview )
                 {
-                        preview->setMinimumSize( expanded ? QSize( 200, 240 ) : QSize( 400, 520 ) );
+                        preview->setMinimumSize( QSize( 200, 240 ) );   // it scales the sheet to whatever room it gets
                 }
                 if ( !expanded )
                 {

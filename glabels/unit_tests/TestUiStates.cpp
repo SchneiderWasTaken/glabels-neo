@@ -338,15 +338,36 @@ void TestUiStates::captureEveryState()
 
                                 if ( auto* full = findButton( fill, QStringLiteral( "Full screen" ) ) )
                                 {
-                                        QTimer::singleShot( 900, [&s]()
+                                        // Found by its title (it is not reported as the active modal widget offscreen),
+                                        // polled until it is up, and always closed so that exec() returns
+                                        QTimer poll;
+                                        int tries = 0;
+                                        QObject::connect( &poll, &QTimer::timeout, [&]()
                                         {
-                                                if ( QWidget* w = QApplication::activeModalWidget() )
+                                                QWidget* found = nullptr;
+                                                for ( QWidget* w : QApplication::topLevelWidgets() )
                                                 {
-                                                        w->grab().save( s.dir + QStringLiteral( "/22b-print-full-screen-preview.png" ) );
-                                                        w->close();
+                                                        if ( w->isVisible() && w->windowTitle() == QStringLiteral( "Print preview" ) )
+                                                        {
+                                                                found = w;
+                                                        }
+                                                }
+                                                if ( found && ++tries > 3 )
+                                                {
+                                                        found->grab().save( s.dir + QStringLiteral( "/22b-print-full-screen-preview.png" ) );
+                                                        ++s.count;
+                                                        found->close();
+                                                        poll.stop();
+                                                }
+                                                else if ( tries > 80 || ( !found && ++tries > 80 ) )
+                                                {
+                                                        poll.stop();
+                                                        QTimer::singleShot( 0, []() { QApplication::exit(); } );
                                                 }
                                         } );
+                                        poll.start( 100 );
                                         full->click();
+                                        poll.stop();
                                 }
 
                                 if ( auto* expand = findButton( fill, QStringLiteral( "xpand" ) ) )

@@ -53,6 +53,7 @@ private slots:
 
         // Task 2: harness applied to a MainWindow on the Home tab
         void mainWindowHomeTabNeverOverflows();
+        void mainWindowEveryTabNeverOverflows();
 };
 
 #endif // TestLayoutGeometry_hpp

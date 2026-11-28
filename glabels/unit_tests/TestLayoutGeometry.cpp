@@ -23,7 +23,9 @@
 #include "LayoutAssertions.hpp"
 
 #include "AppearanceModel.hpp"
+#include "FillView.hpp"
 #include "MainWindow.hpp"
+#include "ribbon/RibbonBar.hpp"
 #include "ribbon/ContentPanel.hpp"
 #include "ribbon/RibbonTypes.hpp"
 #include "theme/Theme.hpp"
@@ -46,6 +48,9 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QTemporaryDir>
+#include <QFile>
+#include <QFontDatabase>
 #include <QTabBar>
 #include <QToolButton>
 
@@ -694,4 +699,90 @@ void TestLayoutGeometry::mainWindowHomeTabNeverOverflows()
 }
 
 
+///
+/// Every ribbon tab of the main window (Label, Print with 12 rows loaded from a file, View, Help), at two sizes
+/// and in both themes, through the same audit: nothing clipped, overflowing or overlapping.
+///
+void TestLayoutGeometry::mainWindowEveryTabNeverOverflows()
+{
+        QTemporaryDir dir;
+        QVERIFY( dir.isValid() );
+        const QString csvPath = dir.filePath( QStringLiteral( "rows.csv" ) );
+        {
+                QFile f( csvPath );
+                QVERIFY( f.open( QIODevice::WriteOnly | QIODevice::Text ) );
+                f.write( "SKU,Unit price,Qty\n" );
+                for ( int i = 1; i <= 12; ++i )
+                {
+                        f.write( QStringLiteral( "A-%1,%2.50,%3\n" ).arg( 1000 + i ).arg( i ).arg( 1 + i % 3 ).toUtf8() );
+                }
+        }
+
+        layouttest::LayoutAuditOptions options;
+        options.allowList = {
+                // RibbonStatusBar zoom percentage (see mainWindowHomeTabNeverOverflows)
+                QStringLiteral( "QLabel{%}" ),
+        };
+        options.allowHorizontalScrollFor = { QStringLiteral( "QScrollArea" ) };
+
+        const struct { ribbon::TabId tab; const char* name; } tabs[] = {
+                { ribbon::TabId::Label, "Label" },
+                { ribbon::TabId::Print, "Print" },
+                { ribbon::TabId::View,  "View" },
+                { ribbon::TabId::Help,  "Help" },
+        };
+
+        const bool realFonts = !QFontDatabase::families().isEmpty();
+        if ( !realFonts )
+        {
+                qWarning() << "No fonts installed: text-clipped findings are skipped, the rest still counts";
+        }
+
+        QStringList all;
+        for ( const Mode mode : { Mode::Light, Mode::Dark } )
+        {
+                for ( const QSize size : { QSize( 1280, 800 ), QSize( 1440, 900 ) } )
+                {
+                        applyTheme( mode );
+
+                        MainWindow win;
+                        auto* model = makeSheetModel( false );
+                        win.setModel( model );
+                        win.resize( size );
+                        win.show();
+                        QCoreApplication::processEvents();
+
+                        QString importError;
+                        if ( auto* fill = win.findChild<FillView*>() )
+                        {
+                                fill->importFile( csvPath, QString(), &importError );
+                        }
+
+                        for ( const auto& t : tabs )
+                        {
+                                win.ribbonBar()->setCurrentTab( t.tab );
+                                QCoreApplication::processEvents();
+                                QTest::qWait( 150 );
+                                const QStringList v = layouttest::auditLayout( &win, size, options );
+                                for ( const QString& line : v )
+                                {
+                                        // Without any installed font the platform's fallback is about twice as wide as the real
+                                        // UI font, so text-width findings only mean something with real fonts; containment,
+                                        // scroll-bar and overlap findings always count
+                                        if ( !realFonts && line.contains( QStringLiteral( "text-clipped" ) ) )
+                                        {
+                                                continue;
+                                        }
+                                        all << QStringLiteral( "[%1 %2x%3 %4] %5" ).arg( QString::fromLatin1( t.name ) )
+                                                .arg( size.width() ).arg( size.height() )
+                                                .arg( mode == Mode::Light ? "light" : "dark", line );
+                                }
+                        }
+                }
+        }
+        QVERIFY2( all.isEmpty(), qPrintable( all.join( QStringLiteral( "\n" ) ) ) );
+}
+
+
 QTEST_MAIN( TestLayoutGeometry )
+

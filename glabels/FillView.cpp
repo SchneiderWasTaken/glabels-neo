@@ -1676,7 +1676,7 @@ namespace glabels
                 }
                 if ( preview )
                 {
-                        preview->setMinimumSize( QSize( 200, 240 ) );   // it scales the sheet to whatever room it gets
+                        preview->setMinimumSize( QSize( 160, 160 ) );   // it scales the sheet to whatever room it gets
                 }
                 if ( !expanded )
                 {

@@ -893,7 +893,14 @@ namespace glabels
                 int nPages = mRenderer.nPages();
 
                 QString desc;
-                if ( nPages <= 1 )
+                if ( nItems == 0 )
+                {
+                        // Say why, and what to do next, instead of "0 items on 1 page"
+                        desc = ( mJobsModel.rowCount() == 0 )
+                                       ? tr( "No rows yet. Refresh the data source, import a file, or add a row." )
+                                       : tr( "No rows are ticked to print. Tick Print on a row, or use Check all." );
+                }
+                else if ( nPages <= 1 )
                 {
                         desc = ( nItems == 1 ? tr( "Will print %n item on 1 page.", nullptr, nItems )
                                              : tr( "Will print %n items on 1 page.", nullptr, nItems ) );
@@ -903,7 +910,7 @@ namespace glabels
                         desc = ( nItems == 1 ? tr( "Will print %n item on %1 pages.", nullptr, nItems )
                                              : tr( "Will print %n items on %1 pages.", nullptr, nItems ) ).arg( nPages );
                 }
-                if ( mRibbonHosted )
+                if ( mRibbonHosted && nItems > 0 )
                 {
                         desc += QStringLiteral( " " ) + tr("Print and Send to Zebra are on the ribbon.");
                 }
@@ -911,6 +918,7 @@ namespace glabels
 
                 pageSpin->blockSignals( true );
                 pageSpin->setRange( 1, qMax( 1, nPages ) );
+                pageSpin->setEnabled( nPages > 0 );
                 pageSpin->blockSignals( false );
                 nPagesLabel->setText( QString::number( nPages ) );
 

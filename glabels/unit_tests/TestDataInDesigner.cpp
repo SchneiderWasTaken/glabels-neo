@@ -1256,3 +1256,22 @@ void TestDataInDesigner::rowPreviewStartsOnAndSamplesFollowTheRow()
         QCoreApplication::processEvents();
         QVERIFY( !findCheck()->isChecked() );
 }
+
+
+void TestDataInDesigner::barcodeKnowsWhetherItsDataIsValidForARow()
+{
+        ModelBarcodeObject barcode;
+        barcode.setBcData( QStringLiteral( "${code}" ) );
+        barcode.setSize( Distance::pt( 120 ), Distance::pt( 40 ) );
+
+        merge::Record good;
+        good[ QStringLiteral( "code" ) ] = QStringLiteral( "ABC123" );
+        merge::Record bad;
+        bad[ QStringLiteral( "code" ) ] = QStringLiteral( "ab~€|" );
+        merge::Record empty;
+        empty[ QStringLiteral( "code" ) ] = QString();
+
+        QVERIFY( barcode.isDataValidFor( good, Variables() ) );
+        QVERIFY( !barcode.isDataValidFor( bad, Variables() ) );
+        QVERIFY( !barcode.isDataValidFor( empty, Variables() ) );
+}

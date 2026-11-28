@@ -30,6 +30,7 @@
 
 #include "model/ColumnMatcher.hpp"
 #include "model/FieldBinding.hpp"
+#include "model/ModelBarcodeObject.hpp"
 #include "model/Model.hpp"
 #include "model/ModelTextObject.hpp"
 #include "model/Settings.hpp"
@@ -1167,10 +1168,95 @@ namespace glabels
         ///
         /// Print -- sends the checked rows to the printer.
         ///
+        ///
+        /// Check what is about to print and let the person stop: fields with no column print empty,
+        /// and a barcode whose data is not valid prints blank.  Returns false when they cancel.
+        ///
+        bool FillView::confirmPreflight()
+        {
+                if ( !mModel )
+                {
+                        return true;
+                }
+
+                QStringList problems;
+
+                // The kiosk operator cannot fix a mapping; the person who built the label does that.
+                if ( mRibbonHosted && !mModel->sourceColumns().isEmpty() )
+                {
+                        QStringList names;
+                        for ( const auto& b : model::FieldBindings::needingColumn( model::FieldBindings::compute( *mModel ) ) )
+                        {
+                                names.append( b.field );
+                        }
+                        if ( !names.isEmpty() )
+                        {
+                                problems.append( tr( "No column for: %1. These print empty." ).arg( names.join( QStringLiteral( ", " ) ) ) );
+                        }
+                }
+
+                int nBad = 0;
+                QStringList badRows;
+                const QStringList fields = mJobsModel.fieldNames();
+                for ( const auto& job : checkedJobs() )
+                {
+                        const QList<merge::Record> records = buildRecords( QList<FillJob>{ job } );
+                        if ( records.isEmpty() )
+                        {
+                                continue;
+                        }
+                        for ( model::ModelObject* object : mModel->objectList() )
+                        {
+                                auto* barcode = dynamic_cast<model::ModelBarcodeObject*>( object );
+                                if ( barcode && !barcode->isDataValidFor( records.first(), mModel->variables() ) )
+                                {
+                                        ++nBad;
+                                        if ( badRows.size() < 5 )
+                                        {
+                                                QString who;
+                                                for ( const QString& f : fields )
+                                                {
+                                                        who = job.values.value( f ).trimmed();
+                                                        if ( !who.isEmpty() ) { break; }
+                                                }
+                                                badRows.append( who.isEmpty() ? tr( "(blank)" ) : who );
+                                        }
+                                        break;
+                                }
+                        }
+                }
+                if ( nBad == 1 )
+                {
+                        problems.append( tr( "1 row has barcode data that is not valid: %1. Its barcode prints blank." )
+                                                 .arg( badRows.join( QStringLiteral( ", " ) ) ) );
+                }
+                else if ( nBad > 1 )
+                {
+                        problems.append( tr( "%1 rows have barcode data that is not valid, for example: %2. Their barcodes print blank." )
+                                                 .arg( nBad ).arg( badRows.join( QStringLiteral( ", " ) ) ) );
+                }
+
+                if ( problems.isEmpty() )
+                {
+                        return true;
+                }
+
+                QMessageBox box( QMessageBox::Warning, tr( "Check before printing" ),
+                                 problems.join( QStringLiteral( "\n\n" ) ), QMessageBox::NoButton, this );
+                QPushButton* printAnyway = box.addButton( tr( "Print anyway" ), QMessageBox::AcceptRole );
+                QPushButton* cancel = box.addButton( tr( "Cancel" ), QMessageBox::RejectRole );
+                box.setDefaultButton( cancel );
+                box.setEscapeButton( cancel );
+                box.exec();
+                return box.clickedButton() == printAnyway;
+        }
+
+
         void FillView::onPrintButtonClicked()
         {
                 if ( !mModel ) return;
                 if ( !ensureFreshExternalDataBeforePrint() ) return;
+                if ( !confirmPreflight() ) return;
 
                 installFillMerge();
                 auto* fm = dynamic_cast<FillMerge*>( mModel->merge() );
@@ -1233,6 +1319,7 @@ namespace glabels
         {
                 if ( !mModel ) return;
                 if ( !ensureFreshExternalDataBeforePrint() ) return;
+                if ( !confirmPreflight() ) return;
 
                 installFillMerge();
                 auto* fm = dynamic_cast<FillMerge*>( mModel->merge() );
@@ -1276,6 +1363,7 @@ namespace glabels
         {
                 if ( !mModel ) return;
                 if ( !ensureFreshExternalDataBeforePrint() ) return;
+                if ( !confirmPreflight() ) return;
 
                 installFillMerge();
                 auto* fm = dynamic_cast<FillMerge*>( mModel->merge() );

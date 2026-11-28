@@ -143,6 +143,11 @@ namespace glabels::model
                 ///////////////////////////////////////////////////////////////
                 // Private methods
                 ///////////////////////////////////////////////////////////////
+        public:
+                /// True when the barcode can be built from its data as filled for this record
+                /// (an invalid barcode prints blank).
+                bool isDataValidFor( const merge::Record& record, const Variables& variables ) const;
+
         private:
                 void sizeUpdated() override;
                 void update();

@@ -1570,6 +1570,7 @@ namespace glabels
 
                         /* Editor-only overlays: unmapped-field warnings and the drop caption. */
                         drawUnmappedFieldsOverlay( &painter );
+                        drawInvalidBarcodesOverlay( &painter );
                         drawDropCaption( &painter );
                 }
         }
@@ -2015,6 +2016,57 @@ namespace glabels
                         }
                         const QRectF bounds = box.boundingRect();
                         drawCaption( painter, box.first(), lines, &bounds );
+                }
+        }
+
+
+        ///
+        /// With "Show row data": outline a barcode whose data does not make a valid barcode for the
+        /// row on show (it would print blank).
+        ///
+        void LabelEditor::drawInvalidBarcodesOverlay( QPainter* painter )
+        {
+                if ( !mModel || !mShowRowData || mModel->fillRows().isEmpty() )
+                {
+                        return;
+                }
+
+                const auto& rows = mModel->fillRows();
+                const auto& row = rows.at( qBound( 0, mPreviewRow, static_cast<int>( rows.size() ) - 1 ) );
+                merge::Record record;
+                for ( auto it = row.constBegin(); it != row.constEnd(); ++it )
+                {
+                        record[ it.key() ] = it.value();
+                }
+                record.setSelected( true );
+
+                const QColor warn = theme::Theme::instance().palette().warn;
+
+                for ( model::ModelObject* object : mModel->objectList() )
+                {
+                        auto* barcode = dynamic_cast<model::ModelBarcodeObject*>( object );
+                        if ( !barcode || barcode->isDataValidFor( record, mModel->variables() ) )
+                        {
+                                continue;
+                        }
+
+                        QTransform t;
+                        t.scale( mScale, mScale );
+                        t.translate( mX0.pt(), mY0.pt() );
+                        t.translate( object->x0().pt(), object->y0().pt() );
+                        t = t * object->matrix();
+                        const QPolygonF box = t.map( QPolygonF( QRectF( 0, 0, object->w().pt(), object->h().pt() ) ) );
+
+                        painter->save();
+                        QPen pen( warn, 2.0, Qt::DashLine );
+                        pen.setCosmetic( true );
+                        painter->setPen( pen );
+                        painter->setBrush( Qt::NoBrush );
+                        painter->drawPolygon( box );
+                        painter->restore();
+
+                        const QRectF bounds = box.boundingRect();
+                        drawCaption( painter, box.first(), { tr( "Barcode data is not valid for this row" ) }, &bounds );
                 }
         }
 

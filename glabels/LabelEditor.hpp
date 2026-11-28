@@ -170,6 +170,7 @@ namespace glabels
                 QString        dropCaptionTextFor( const QString& field, model::ModelObject* object ) const;
                 void           drawDropCaption( QPainter* painter );
                 void           drawUnmappedFieldsOverlay( QPainter* painter );
+                void           drawInvalidBarcodesOverlay( QPainter* painter );
                 SnapContext    buildSnapContext( bool excludeSelected,
                                                  const model::ModelObject* excludeObject = nullptr ) const;
                 QRectF         selectionSnapBounds() const;

@@ -202,6 +202,7 @@ namespace glabels
                 QList<FillJob> visibleJobs() const;
                 QList<merge::Record> buildRecords( const QList<FillJob>& jobs ) const;
                 QList<FillJob> checkedJobs() const;
+                bool confirmPreflight();
 
                 void installFillMerge();
                 void restoreMerge();

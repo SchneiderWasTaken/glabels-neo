@@ -60,6 +60,7 @@ private slots:
         void fileImportColumnChoiceFillsRowsAndClearRemovesTheSource();
 
         void rowPreviewStartsOnAndSamplesFollowTheRow();
+        void barcodeKnowsWhetherItsDataIsValidForARow();
         void captureWorkflowShots();
 };
 

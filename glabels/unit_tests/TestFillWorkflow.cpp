@@ -554,6 +554,18 @@ void TestFillWorkflow::printingMovesStartPositionAndRemembersWhatWasPrinted()
         fv.notePrinted( 3, false );
         QCOMPARE( fv.startPositionSpin->value(), 1 );
 
+        // PDF output and virtual printers have no sheet: the position stays at 1 so the next file starts
+        // with its first label (an advanced position left a blank block at the start of the next PDF)
+        fv.startPositionSpin->setValue( 1 );
+        fv.notePrinted( 3, true, PrintHistory::DestinationKind::None, QStringLiteral( "Microsoft Print to PDF" ) );
+        QCOMPARE( fv.startPositionSpin->value(), 1 );
+        fv.notePrinted( 3, true, PrintHistory::DestinationKind::None, QStringLiteral( "Microsoft XPS Document Writer" ) );
+        QCOMPARE( fv.startPositionSpin->value(), 1 );
+        // A real sheet printer does use up the labels
+        fv.notePrinted( 3, true, PrintHistory::DestinationKind::None, QStringLiteral( "HP LaserJet 4000" ) );
+        QCOMPARE( fv.startPositionSpin->value(), 4 );
+        fv.startPositionSpin->setValue( 1 );
+
         // A different set of rows is a different job
         auto* jobsModel = qobject_cast<FillJobModel*>( fv.jobsTable->model() );
         QVERIFY( jobsModel );
@@ -774,3 +786,4 @@ void TestFillWorkflow::fullScreenPreviewOpensALargeWindowOverTheSamePages()
         QVERIFY( seen );
         QVERIFY( size.width() >= 600 && size.height() >= 400 );
 }
+

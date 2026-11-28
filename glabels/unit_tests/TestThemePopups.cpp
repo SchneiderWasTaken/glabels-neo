@@ -418,7 +418,9 @@ void TestThemePopups::comboInEveryDialogAndPage()
                 }
         }
 
-        QVERIFY2( measured > 10, qPrintable( QString::number( measured ) ) );
+        // A canary that the walk really measured combo boxes (not a count to defend: duplicate combos were
+        // removed on purpose, e.g. the footer's printer destination and the Label page's orientation box)
+        QVERIFY2( measured > 6, qPrintable( QString::number( measured ) ) );
         QVERIFY2( failures.isEmpty(), qPrintable( failures.join( "\n" ) ) );
 }
 

@@ -38,6 +38,7 @@ private slots:
 
         void newBarcodeHasValidSampleData();
         void textHitAreaShrinksWhenTextShortens();
+        void overflowingTextDoesNotCatchClicksOutsideItsBox();
 };
 
 

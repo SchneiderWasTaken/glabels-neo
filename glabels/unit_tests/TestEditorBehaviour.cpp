@@ -95,4 +95,27 @@ void TestEditorBehaviour::textHitAreaShrinksWhenTextShortens()
 }
 
 
+void TestEditorBehaviour::overflowingTextDoesNotCatchClicksOutsideItsBox()
+{
+        // A long text in a small box overflows it.  The overflow is clipped (invisible), so it must not
+        // be clickable either: clicks below the box belong to whatever is behind it.
+        ModelTextObject text;
+        text.setPosition( Distance::pt( 10 ), Distance::pt( 10 ) );
+        text.setSize( Distance::pt( 120 ), Distance::pt( 24 ) );
+        text.setText( QStringLiteral( "A long text that wraps over and over and over again until it is far taller than the box it sits in, "
+                                      "line after line after line, so that most of it hangs below the bottom edge of the box." ) );
+
+        // Inside the box: the first line is clickable
+        QVERIFY( text.isLocatedAt( 1.0, Distance::pt( 10 + 20 ), Distance::pt( 10 + 6 ) ) );
+
+        // Well below the box, where the overflowing lines would be: not clickable
+        QVERIFY( !text.isLocatedAt( 1.0, Distance::pt( 10 + 20 ), Distance::pt( 10 + 24 + 30 ) ) );
+        QVERIFY( !text.isLocatedAt( 1.0, Distance::pt( 10 + 60 ), Distance::pt( 10 + 24 + 80 ) ) );
+
+        // After shortening the text the same holds
+        text.setText( QStringLiteral( "Hi" ) );
+        QVERIFY( !text.isLocatedAt( 1.0, Distance::pt( 10 + 20 ), Distance::pt( 10 + 24 + 30 ) ) );
+}
+
+
 QTEST_MAIN( TestEditorBehaviour )

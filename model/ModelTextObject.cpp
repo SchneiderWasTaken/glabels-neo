@@ -679,7 +679,11 @@ namespace glabels::model
                         }
                 }
 
-                mHoverPath = hoverPath; // save new hover path
+                // Only what is drawn can be clicked: the text is clipped to the box, so lines that overflow it
+                // (a long text in a small box) are invisible and must not catch clicks meant for the objects behind
+                QPainterPath boxPath;
+                boxPath.addRect( QRectF( 0, 0, mW.pt(), mH.pt() ) );
+                mHoverPath = hoverPath.intersected( boxPath ); // save new hover path
         }
 
 

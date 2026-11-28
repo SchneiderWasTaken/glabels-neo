@@ -148,6 +148,8 @@ namespace glabels
                 setupUi( this );
 
                 titleLabel->setText( tr("Fill") );
+                startPositionSpin->setToolTip( tr( "The first label on the sheet to print on. It moves past the labels just printed on a sheet printer; "
+                                                  "set it back to 1 for a fresh sheet. PDF output always starts at 1." ) );
                 titleLabel->setProperty( "role", QStringLiteral( "pageTitle" ) );
                 productLabel->setProperty( "role", QStringLiteral( "caption" ) );
                 productLabel->setWordWrap( false );
@@ -1384,7 +1386,17 @@ namespace glabels
                         applyNumberingOverrides();
                 }
 
-                if ( onSheets && mModel && nLabels > 0 )
+                // Only a printer that really holds a sheet uses up labels: a PDF file (or a "print to PDF" / XPS /
+                // OneNote virtual printer) has no sheet, so the next job must start at the first label again.
+                // Advancing there left a blank block at the start of the next PDF.
+                const QString lowerPrinter = printerName.toLower();
+                const bool virtualOutput = kind == PrintHistory::DestinationKind::Pdf
+                        || lowerPrinter.contains( QStringLiteral( "pdf" ) )
+                        || lowerPrinter.contains( QStringLiteral( "xps" ) )
+                        || lowerPrinter.contains( QStringLiteral( "onenote" ) )
+                        || lowerPrinter.contains( QStringLiteral( "fax" ) );
+
+                if ( onSheets && !virtualOutput && mModel && nLabels > 0 )
                 {
                         const int perSheet = mModel->frame()->nLabels();
                         if ( perSheet > 0 )

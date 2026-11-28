@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="https://glabelsneo.johnschneider.dev/"><img src="https://img.shields.io/badge/website-glabelsneo.johnschneider.dev-4f46e5" alt="Website"></a>
   <a href="https://github.com/SchneiderWasTaken/glabels-neo/releases/latest"><img src="https://img.shields.io/github/v/release/SchneiderWasTaken/glabels-neo?label=download&color=4f46e5" alt="Latest release"></a>
   <a href="https://github.com/SchneiderWasTaken/glabels-neo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/SchneiderWasTaken/glabels-neo/ci.yml?branch=main&label=build" alt="Build status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL v3+"></a>
@@ -52,9 +53,7 @@ any time in Edit > Preferences > Updates, or look once with Help > Check for Upd
 downloads in the background (in any folder you can write to) and swaps the new version in when you close it,
 so the next start is already current. See [Automatic updates](docs/AUTO-UPDATE.md).
 
-> A Windows installer (to do, see [Automatic updates](docs/AUTO-UPDATE.md#planned-a-windows-installer-tabled-to-do)), AppImage/Flatpak, package-manager support (winget, Homebrew, Scoop)
-> and automatic release builds on every merge are in progress - see the
-> [roadmap](docs/ROADMAP.md).
+> A Windows installer (see [Automatic updates](docs/AUTO-UPDATE.md#planned-a-windows-installer-tabled-to-do)), AppImage/Flatpak, code signing and package-manager support (winget, Homebrew, Scoop) are planned - see the [roadmap](docs/ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
 
 
 ## A modern, ribbon-style editor
@@ -112,12 +111,11 @@ Designer** walks you through a custom sheet or roll label step by step.
 </p>
 
 
-## Print a whole run from a spreadsheet
+## Print a whole run from a spreadsheet or live data
 
-The **Print** tab turns any label with `${FieldName}` placeholders into a batch table: one row per print
-job, a quantity, a Print checkbox, and a live preview of the sheet. Bring the rows in from **CSV or Excel**
-(**Home > Connect**), from a **Google Sheet** or **Redash** query, or type them in. Use **Variables**
-(Ctrl+4) for counters and increments.
+Choose **Home > Connect** to link a **CSV**, **TSV**, **Excel (`.xlsx`)**, **JSON / JSON Lines**, **colon-separated**, **Google Sheets** or **Redash** source right inside the designer. The **Data** tab in the Content panel lets you drag columns straight onto text, barcode or image objects, map mismatched column names with saved choices, and step through live row values directly on the canvas.
+
+Then open the **Print** tab (Ctrl+P) to filter rows, set quantities (including `0` to skip), preview the sheet live (or full screen), run pre-print checks for unmapped fields and invalid barcodes, continue serial numbering across jobs, or reprint any past job from **Print History**. Use **Variables** (Ctrl+4) for counters and increments.
 
 <p align="center">
   <picture>
@@ -165,9 +163,18 @@ so a bad record in a big batch cannot waste half a roll of labels. The full refe
 Everything in gLabels is preserved.  Neo adds:
 
 - **A ribbon interface, themes and snapping** - described above.
-- **Print tab** (Ctrl+P) - a batch table where each row is one print job with a
-  quantity, a Print checkbox and one column per `${FieldName}` in your label,
-  with a live sheet preview, CSV/Excel import (**Home > Connect**) and export (**File** menu).
+- **Data-in-designer binding & live sources** - connect CSV, TSV, Excel (`.xlsx`),
+  JSON/JSONL, colon-separated files, **Google Sheets** (OAuth 2.0 + PKCE + local Picker,
+  or public links) and **Redash** queries via **Home > Connect**. Drag columns onto
+  objects in the **Object | Data** panel with one-step Undo, saved column mappings and
+  live per-row canvas preview.
+- **Unified Print tab** (Ctrl+P) - batch table with quantity per row (0 skips), Print
+  checkboxes, row filtering, live & full-screen sheet preview, pre-print checks (unmapped
+  fields, invalid barcodes, duplicate-batch warnings), partial-sheet start-position
+  auto-advance, serial numbering continuation across jobs, and local **Print History**
+  with safe one-click **Reprint**.
+- **`glabelsneo` CLI** - scriptable headless printing and PNG/PDF preview from CSV/JSON
+  with dry-run preflight, JSON results and stable exit codes.
 - **Deploy tab** (experimental, off until you turn it on under **Preferences > Advanced**) - build a standalone, single-file kiosk executable from the
   designer: the label layout is embedded, selected fields are locked, and the
   result runs on any Windows machine with no install.
@@ -178,11 +185,11 @@ Everything in gLabels is preserved.  Neo adds:
 - **Custom and thermal/roll label templates** via the Template Designer wizard.
 - **Per-column locking** - pre-fill locked columns from a data source while
   operators enter only the per-day values.
-- **Automatic updates** that never install anything without your say-so.
+- **Opt-in automatic updates & consent-first bug reporting** (`Help > Report a Problem`).
 
-See [docs/FILL-AND-DEPLOY.md](docs/FILL-AND-DEPLOY.md) for details, and
-[docs/CHANGES-FROM-UPSTREAM.md](docs/CHANGES-FROM-UPSTREAM.md) for exactly what
-differs from upstream gLabels.
+See [CHANGELOG.md](CHANGELOG.md) for release history, [docs/FILL-AND-DEPLOY.md](docs/FILL-AND-DEPLOY.md)
+for data/print/kiosk details, and [docs/CHANGES-FROM-UPSTREAM.md](docs/CHANGES-FROM-UPSTREAM.md)
+for the complete GPLv3 §5(a) modification record.
 
 
 ## Building from source
@@ -220,7 +227,7 @@ the same license and source is made available.  See [LICENSE](LICENSE).
 
 - Original work (c) Jaye Evins and gLabels contributors - see [CREDITS.md](CREDITS.md).
 - Bundled and linked third-party components are listed in
-  [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (in preparation).
+  [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 - Product names such as Avery, Dymo, Brother, Herma and Zweckform appear in label
   templates only to describe compatible label stock; no affiliation or endorsement
   is implied.

@@ -38,6 +38,7 @@
 #include "model/ModelTextObject.hpp"
 #include "model/Settings.hpp"
 #include "model/Template.hpp"
+#include "model/XmlLabelParser.hpp"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -400,6 +401,66 @@ void TestUiStates::captureEveryState()
 
         qInfo() << "UI state screenshots written:" << total << "into" << outDir;
         QVERIFY( total > 0 );
+}
+
+
+void TestUiStates::captureReadmeFillShots()
+{
+        const QString outDir = qEnvironmentVariable( "GLABELS_README_SHOTS" );
+        if ( outDir.isEmpty() )
+        {
+                QSKIP( "GLABELS_README_SHOTS not set" );
+        }
+
+        QDir().mkpath( outDir );
+        Settings::setThemeScheme( QStringLiteral( "graphite" ) );
+
+        const QString samplesDir = QStringLiteral( GLABELS_SOURCE_DIR "/docs/assets/samples/" );
+        const QString labelPath  = samplesDir + QStringLiteral( "shipping-label-merge.glabels" );
+        const QString csvPath    = samplesDir + QStringLiteral( "shipping-orders.csv" );
+
+        struct Scheme { const char* name; Settings::ColorScheme scheme; };
+        const Scheme schemes[] = {
+                { "light", Settings::LIGHT_COLOR_SCHEME },
+                { "dark",  Settings::DARK_COLOR_SCHEME }
+        };
+
+        for ( const auto& sc : schemes )
+        {
+                Settings::setColorScheme( sc.scheme );
+                QCoreApplication::processEvents();
+
+                MainWindow win;
+                win.resize( 1440, 900 );
+                win.show();
+                QVERIFY( QTest::qWaitForWindowExposed( &win ) );
+
+                Model* mdl = XmlLabelParser::readFile( labelPath );
+                QVERIFY2( mdl != nullptr, qPrintable( QStringLiteral( "Failed to load %1" ).arg( labelPath ) ) );
+                win.setModel( mdl );
+                QCoreApplication::processEvents();
+
+                auto* fill = win.findChild<FillView*>();
+                QVERIFY( fill != nullptr );
+
+                QString importError;
+                QVERIFY2( fill->importFile( csvPath, QString(), &importError ),
+                          qPrintable( QStringLiteral( "Failed to import %1: %2" ).arg( csvPath, importError ) ) );
+                QTest::qWait( 300 );
+                QCoreApplication::processEvents();
+
+                win.ribbonBar()->setCurrentTab( ribbon::TabId::Print );
+                QTest::qWait( 300 );
+                QCoreApplication::processEvents();
+
+                const QString outPath = outDir + QStringLiteral( "/fill-%1.png" ).arg( QString::fromLatin1( sc.name ) );
+                QImage img = win.grab().toImage().convertToFormat( QImage::Format_RGB888 );
+                QVERIFY( !img.isNull() );
+                QVERIFY2( img.save( outPath, "PNG", 0 ), qPrintable( QStringLiteral( "Failed to save %1" ).arg( outPath ) ) );
+        }
+
+        Settings::setColorScheme( Settings::LIGHT_COLOR_SCHEME );
+        QCoreApplication::processEvents();
 }
 
 

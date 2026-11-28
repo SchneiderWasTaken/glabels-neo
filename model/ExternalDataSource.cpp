@@ -212,6 +212,14 @@ namespace glabels::model
                 {
                         return QStringLiteral( "xlsx" );
                 }
+                if ( suffix == QStringLiteral( "json" ) )
+                {
+                        return QStringLiteral( "json" );
+                }
+                if ( suffix == QStringLiteral( "jsonl" ) || suffix == QStringLiteral( "ndjson" ) )
+                {
+                        return QStringLiteral( "jsonl" );
+                }
                 if ( suffix == QStringLiteral( "tsv" ) || suffix == QStringLiteral( "tab" ) )
                 {
                         return QStringLiteral( "tsv" );

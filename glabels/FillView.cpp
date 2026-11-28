@@ -36,7 +36,10 @@
 #include "model/ModelTextObject.hpp"
 #include "model/Settings.hpp"
 
+#include "merge/Factory.hpp"
+
 #include <QDebug>
+#include <memory>
 #include <QCheckBox>
 #include <QEventLoop>
 #include <QFileDialog>
@@ -754,6 +757,19 @@ namespace glabels
         ///
         /// Read all rows from a CSV, TSV, or .xlsx file.
         ///
+        /// Data formats that the old Merge dialog offered, mapped to the backend that reads them
+        static QString legacyMergeId( const QString& fmt )
+        {
+                if ( fmt == QStringLiteral( "json" ) )        return QStringLiteral( "Json/Array" );
+                if ( fmt == QStringLiteral( "jsonl" ) )       return QStringLiteral( "Json/Lines" );
+                if ( fmt == QStringLiteral( "colon" ) )       return QStringLiteral( "Text/Colon/Line1Keys" );
+                if ( fmt == QStringLiteral( "colon-nokeys" ) ) return QStringLiteral( "Text/Colon" );
+                if ( fmt == QStringLiteral( "csv-nokeys" ) )  return QStringLiteral( "Text/Comma" );
+                if ( fmt == QStringLiteral( "tsv-nokeys" ) )  return QStringLiteral( "Text/Tab" );
+                return QString();
+        }
+
+
         QList<QMap<QString,QString>> FillView::readSourceRows( const QString& path,
                                                                QStringList*   headerOut,
                                                                const QString& format,
@@ -777,6 +793,49 @@ namespace glabels
                 const QString fmt = format.trimmed().isEmpty()
                         ? model::ExternalDataSource::detectFileFormat( path )
                         : format.trimmed().toLower();
+
+                QString legacyId = legacyMergeId( fmt );
+                if ( fmt == QStringLiteral( "csv-nokeys" ) )
+                {
+                        // Spreadsheets in many countries write ';' even without a header row
+                        QFile probe( path );
+                        if ( probe.open( QIODevice::ReadOnly | QIODevice::Text ) )
+                        {
+                                const QByteArray head = probe.peek( 4096 ).split( '\n' ).value( 0 );
+                                if ( head.count( ';' ) > head.count( ',' ) )
+                                {
+                                        legacyId = QStringLiteral( "Text/Semicolon" );
+                                }
+                        }
+                }
+                if ( !legacyId.isEmpty() )
+                {
+                        // Formats the old Merge dialog knew (JSON, JSON Lines, colon separated, files without a header row)
+                        std::unique_ptr<merge::Merge> legacy( merge::Factory::createMerge( legacyId ) );
+                        if ( !legacy )
+                        {
+                                if ( errorOut ) *errorOut = tr( "This data format is not available." );
+                                return rows;
+                        }
+                        legacy->setSource( path );
+                        const QStringList keys = legacy->keys();
+                        if ( legacy->recordList().isEmpty() || keys.isEmpty() )
+                        {
+                                if ( errorOut ) *errorOut = tr( "No records could be read from %1. Check that the file matches the chosen format." ).arg( path );
+                                return rows;
+                        }
+                        if ( headerOut ) *headerOut = keys;
+                        for ( const auto& record : legacy->recordList() )
+                        {
+                                QMap<QString,QString> row;
+                                for ( const QString& key : keys )
+                                {
+                                        row.insert( key, record.value( key ) );
+                                }
+                                rows.append( row );
+                        }
+                        return rows;
+                }
 
                 if ( fmt == QStringLiteral( "xlsx" ) )
                 {
@@ -2469,23 +2528,53 @@ namespace glabels
                         startDir = mModel->dirPath();
                 }
 
+                // Each layout is one filter; the picked filter is matched back to its format by exact text, so a
+                // translation can never make one label look like the start of another
+                struct LayoutFilter { QString label; QString format; };
+                const QList<LayoutFilter> layouts = {
+                        { tr( "JSON files (*.json)" ),                                    QString() },
+                        { tr( "JSON Lines files (*.jsonl *.ndjson)" ),                    QString() },
+                        { tr( "Colon separated, names on line 1 (*.txt *.colon)" ),       QStringLiteral( "colon" ) },
+                        { tr( "Colon separated, no header row (*.txt *.colon)" ),         QStringLiteral( "colon-nokeys" ) },
+                        { tr( "Comma separated, no header row (*.csv *.txt)" ),           QStringLiteral( "csv-nokeys" ) },
+                        { tr( "Tab separated, no header row (*.tsv *.txt *.tab)" ),       QStringLiteral( "tsv-nokeys" ) },
+                };
+                QStringList layoutLabels;
+                for ( const auto& l : layouts )
+                {
+                        layoutLabels << l.label;
+                }
+                const QString legacyFilters = layoutLabels.join( QStringLiteral( ";;" ) );
 #ifdef GLABELS_FILL_NO_XLSX
-                const QString filter = tr( "CSV / TSV files (*.csv *.tsv);;All files (*)" );
+                const QString filter = tr( "CSV / TSV files (*.csv *.tsv);;" ) + legacyFilters + tr( ";;All files (*)" );
 #else
-                const QString filter = tr( "Data files (*.csv *.tsv *.xlsx);;CSV / TSV files (*.csv *.tsv);;Excel files (*.xlsx);;All files (*)" );
+                const QString filter = tr( "Data files (*.csv *.tsv *.xlsx *.json *.jsonl *.ndjson);;CSV / TSV files (*.csv *.tsv);;Excel files (*.xlsx);;" )
+                        + legacyFilters + tr( ";;All files (*)" );
 #endif
+                QString selectedFilter;
                 const QString path = QFileDialog::getOpenFileName(
                         this,
                         tr( "Choose data file" ),
                         startDir,
-                        filter );
+                        filter,
+                        &selectedFilter );
                 if ( path.isEmpty() )
                 {
                         return;
                 }
 
+                // The filter they picked names the layout of files whose extension says nothing
+                QString chosenFormat;
+                for ( const auto& l : layouts )
+                {
+                        if ( selectedFilter == l.label )
+                        {
+                                chosenFormat = l.format;
+                        }
+                }
+
                 QString error;
-                if ( !importFile( path, QString(), &error ) )
+                if ( !importFile( path, chosenFormat, &error ) )
                 {
                         QMessageBox::warning( this, tr( "Choose data file" ),
                                               error.isEmpty() ? tr( "Could not read %1." ).arg( path ) : error );

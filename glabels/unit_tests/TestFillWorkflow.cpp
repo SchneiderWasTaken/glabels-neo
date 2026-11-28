@@ -54,6 +54,8 @@
 #include <QImage>
 #include <QPainter>
 #include <QSpinBox>
+#include <QTemporaryDir>
+#include <QFile>
 #include <QToolButton>
 
 
@@ -850,4 +852,84 @@ void TestFillWorkflow::aLabelWithoutFieldsStartsWithAFullSheetRow()
         auto* jobs = qobject_cast<FillJobModel*>( fv.jobsTable->model() );
         QVERIFY( jobs );
         QCOMPARE( jobs->checkedQuantity(), model.frame()->nLabels() );
+}
+
+
+void TestFillWorkflow::fileSourceReadsTheFormatsTheOldMergeDialogKnew()
+{
+        const auto& templates = model::Db::templates();
+        if ( templates.isEmpty() )
+        {
+                QSKIP( "No templates available in this build." );
+        }
+
+        QTemporaryDir dir;
+        QVERIFY( dir.isValid() );
+        auto write = [&]( const QString& name, const QByteArray& bytes )
+        {
+                QFile f( dir.filePath( name ) );
+                [&]{ QVERIFY( f.open( QIODevice::WriteOnly ) ); }();
+                f.write( bytes );
+                return f.fileName();
+        };
+
+        struct Case { QString file; QString format; QStringList columns; int rows; QString firstCell; };
+        const QList<Case> cases = {
+                { write( "a.json",  R"([{"sku":"A-1","price":2.5},{"sku":"B-2","price":3}])" ), QString(),
+                  { "sku", "price" }, 2, "A-1" },
+                { write( "b.jsonl", "{\"sku\":\"C-3\",\"qty\":4}\n{\"sku\":\"D-4\",\"qty\":5}\n" ), QString(),
+                  { "sku", "qty" }, 2, "C-3" },
+                { write( "c.txt",   "sku:qty\nE-5:6\nF-6:7\n" ), QStringLiteral( "colon" ),
+                  { "sku", "qty" }, 2, "E-5" },
+                { write( "d.csv",   "G-7,8\nH-8,9\n" ), QStringLiteral( "csv-nokeys" ),
+                  { "1", "2" }, 2, "G-7" },
+                { write( "e.csv",   "I-9;10\nJ-1;11\n" ), QStringLiteral( "csv-nokeys" ),
+                  { "1", "2" }, 2, "I-9" },
+        };
+
+        for ( const auto& c : cases )
+        {
+                model::Model model;
+                model.setTmplate( templates.first() );
+                FillView fv;
+                fv.setRibbonHosted( true );
+                fv.setModel( &model );
+                fv.show();
+                QCoreApplication::processEvents();
+
+                QString error;
+                QVERIFY2( fv.importFile( c.file, c.format, &error ), qPrintable( c.file + ": " + error ) );
+                // JSON objects have no key order, so compare the columns as a set
+                QStringList got = model.sourceColumns(), want = c.columns;
+                got.sort();
+                want.sort();
+                QCOMPARE( got, want );
+                QCOMPARE( model.sourceRows().size(), c.rows );
+                QCOMPARE( model.sourceRows().first().value( c.columns.first() ), c.firstCell );
+        }
+}
+
+
+void TestFillWorkflow::aFileThatDoesNotMatchTheChosenFormatIsReported()
+{
+        const auto& templates = model::Db::templates();
+        if ( templates.isEmpty() )
+        {
+                QSKIP( "No templates available in this build." );
+        }
+        QTemporaryDir dir;
+        QVERIFY( dir.isValid() );
+        QFile f( dir.filePath( "broken.json" ) );
+        QVERIFY( f.open( QIODevice::WriteOnly ) );
+        f.write( "not json at all" );
+        f.close();
+
+        model::Model model;
+        model.setTmplate( templates.first() );
+        FillView fv;
+        fv.setRibbonHosted( true );
+        fv.setModel( &model );
+        QString error;
+        QVERIFY( !fv.importFile( f.fileName(), QString(), &error ) );
+        QVERIFY( !error.isEmpty() );
 }

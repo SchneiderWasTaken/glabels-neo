@@ -39,6 +39,7 @@
 
 #include <QDateTime>
 #include <QList>
+#include <QMap>
 #include <QSet>
 #include <QStringList>
 
@@ -48,6 +49,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QToolButton;
+class QCheckBox;
 
 
 namespace glabels
@@ -104,6 +106,20 @@ namespace glabels
                 // designer has its own button in the Data > Fill > Output group; both open the
                 // same dialog through onPrintHistoryClicked().
                 QPushButton* printHistoryButton{ nullptr };
+
+                // Print-time "Continue numbering from the last job" option (Fill footer
+                // row, next to "Start at position").  Created in code, not in the .ui.
+                // Only shown for labels that actually have counting variables.
+                QCheckBox*   continueNumberingCheck{ nullptr };
+                QLabel*      nextValuesLabel{ nullptr };
+                QPushButton* resetNumberingButton{ nullptr };
+
+                /// Name -> value overrides the next job starts its counting variables
+                /// (Increment other than NEVER) from: where the previous job ended
+                /// while "Continue numbering from the last job" is on.  Empty when
+                /// the option is off or nothing was carried yet -- the label's own
+                /// initial values then apply.  Runtime only, never saved.
+                QMap<QString,QString> numberingStartValues() const;
 
                 // Check / uncheck the Print flag on every fill job.  These act on
                 // ALL rows, including rows hidden by the row filter: a hidden,
@@ -190,6 +206,9 @@ namespace glabels
                 void onZplButtonClicked();
                 void onPrintHistoryClicked();
 
+                void onContinueNumberingToggled( bool on );
+                void onResetNumberingClicked();
+
                 void onLinkExternalSourceClicked();
                 void onLinkGoogleSheetsClicked();
                 void onRefreshExternalSourceClicked();
@@ -231,6 +250,9 @@ namespace glabels
 
                 void installFillMerge();
                 void restoreMerge();
+
+                void applyNumberingOverrides();
+                void updateNumberingCaption();
 
                 void importRows( const QList<QMap<QString,QString>>& rows,
                                  const QStringList& header );
@@ -285,6 +307,11 @@ namespace glabels
                 QDateTime                mLastPrintAt;
                 QMap<QString,QString>    mAppliedColumnMap;
                 QSet<QString>            mBoundFields;
+
+                // Where the counting variables ended in the previous job on this open
+                // label ("Continue numbering from the last job").  Runtime only, never
+                // saved, and the model's own initial values are never modified.
+                QMap<QString,QString>    mCarryValues;
 
                 QDateTime                mLastExternalSyncAt;
                 int                      mLastExternalRowCount{ 0 };

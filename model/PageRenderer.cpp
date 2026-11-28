@@ -150,6 +150,23 @@ namespace glabels::model
         }
 
 
+        void PageRenderer::setVariableStartValues( const QMap<QString,QString>& startValues )
+        {
+                if ( startValues != mVariableStartValues )
+                {
+                        mVariableStartValues = startValues;
+
+                        emit changed();
+                }
+        }
+
+
+        const QMap<QString,QString>& PageRenderer::variableStartValues() const
+        {
+                return mVariableStartValues;
+        }
+
+
         int PageRenderer::nItems() const
         {
                 return mNItems;
@@ -308,6 +325,7 @@ namespace glabels::model
                 int iCurrentPage = 0;
 
                 Variables variables( mModel->constVariables() );
+                applyVariableStartValues( variables );
 
                 while ( (iCopy < mNCopies) && (iCurrentPage <= iPage) )
                 {
@@ -365,6 +383,7 @@ namespace glabels::model
                 }
 
                 Variables variables( mModel->constVariables() );
+                applyVariableStartValues( variables );
 
                 while ( (iCopy < mNCopies) && (iCurrentPage <= iPage) )
                 {
@@ -440,6 +459,7 @@ namespace glabels::model
                 }
 
                 Variables variables( mModel->constVariables() );
+                applyVariableStartValues( variables );
 
                 while ( (iRecord < nRecords) && (iCurrentPage <= iPage) )
                 {
@@ -495,6 +515,162 @@ namespace glabels::model
                                 variables.incrementVariablesOnPage();
                         }
                 }
+        }
+
+
+        ///
+        /// Start selected variables from overridden values on this render copy.
+        /// Runtime only ("Continue numbering from the last job"): the model's
+        /// variables are copied first, so nothing is written back to the model
+        /// or to saved files.
+        ///
+        void PageRenderer::applyVariableStartValues( Variables& variables ) const
+        {
+                for ( auto it = mVariableStartValues.constBegin(); it != mVariableStartValues.constEnd(); ++it )
+                {
+                        if ( variables.hasVariable( it.key() ) )
+                        {
+                                variables[it.key()].setInitialValue( it.value() );
+                                variables[it.key()].resetValue();
+                        }
+                }
+        }
+
+
+        ///
+        /// Where each user variable ends after the whole current job.  The walks
+        /// below mirror printSimplePage(), printCollatedMergePage() and
+        /// printUnCollatedMergePage() exactly -- same geometry, same per-item /
+        /// per-copy / per-page bookkeeping -- minus the drawing.  Keep them in
+        /// sync with those functions.
+        ///
+        QMap<QString,QString> PageRenderer::simulatedVariableEndValues() const
+        {
+                QMap<QString,QString> endValues;
+
+                if ( !mModel )
+                {
+                        return endValues;
+                }
+
+                Variables variables( mModel->constVariables() );
+                applyVariableStartValues( variables );
+
+                if ( !mIsMerge || !mMerge )
+                {
+                        // Simple project -- mirrors printSimplePage()
+                        int iCopy = 0;
+                        int iItem = mStartItem;
+
+                        while ( iCopy < mNCopies )
+                        {
+                                iCopy++;
+                                iItem++;
+
+                                variables.incrementVariablesOnItem();
+                                variables.incrementVariablesOnCopy();
+                                if ( (iItem % mNItemsPerPage) == 0 /* starting a new page */ )
+                                {
+                                        variables.incrementVariablesOnPage();
+                                }
+                        }
+                }
+                else if ( mIsCollated )
+                {
+                        // Collated merge project -- mirrors printCollatedMergePage()
+                        auto records = mMerge->selectedRecords();
+                        int nRecords = records.size();
+
+                        if ( nRecords > 0 )
+                        {
+                                int iCopy = 0;
+                                int iItem = mStartItem;
+                                int iRecord = 0;
+
+                                while ( iCopy < mNCopies )
+                                {
+                                        iRecord = (iRecord + 1) % nRecords;
+                                        if ( iRecord == 0 )
+                                        {
+                                                iCopy++;
+                                                if ( mAreGroupsContiguous )
+                                                {
+                                                        iItem++;
+                                                }
+                                                else
+                                                {
+                                                        iItem = iCopy*mNPagesPerGroup*mNItemsPerPage + mStartItem;
+                                                }
+                                        }
+                                        else
+                                        {
+                                                iItem++;
+                                        }
+
+                                        variables.incrementVariablesOnItem();
+                                        if ( iRecord == 0 )
+                                        {
+                                                variables.incrementVariablesOnCopy();
+                                        }
+                                        if ( (iItem % mNItemsPerPage) == 0 /* starting a new page */ )
+                                        {
+                                                variables.incrementVariablesOnPage();
+                                        }
+                                }
+                        }
+                }
+                else
+                {
+                        // Un-collated merge project -- mirrors printUnCollatedMergePage()
+                        auto records = mMerge->selectedRecords();
+                        int nRecords = records.size();
+
+                        if ( nRecords > 0 && mNCopies > 0 )
+                        {
+                                int iCopy = 0;
+                                int iItem = mStartItem;
+                                int iRecord = 0;
+
+                                while ( iRecord < nRecords )
+                                {
+                                        iCopy = (iCopy + 1) % mNCopies;
+                                        if ( iCopy == 0 )
+                                        {
+                                                iRecord++;
+                                                if ( mAreGroupsContiguous )
+                                                {
+                                                        iItem++;
+                                                }
+                                                else
+                                                {
+                                                        iItem = iRecord*mNPagesPerGroup*mNItemsPerPage + mStartItem;
+                                                }
+                                        }
+                                        else
+                                        {
+                                                iItem++;
+                                        }
+
+                                        variables.incrementVariablesOnItem();
+                                        variables.incrementVariablesOnCopy();
+                                        if ( iCopy == 0 )
+                                        {
+                                                variables.resetOnCopyVariables();
+                                        }
+                                        if ( (iItem % mNItemsPerPage) == 0 /* starting a new page */ )
+                                        {
+                                                variables.incrementVariablesOnPage();
+                                        }
+                                }
+                        }
+                }
+
+                for ( const auto& v : variables )
+                {
+                        endValues.insert( v.name(), v.value() );
+                }
+
+                return endValues;
         }
 
 

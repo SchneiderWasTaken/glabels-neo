@@ -38,6 +38,8 @@ private slots:
         void fillQuantityZeroPrintsNoLabels();
         void printingMovesStartPositionAndRemembersWhatWasPrinted();
         void fillRowFilterHidesWithoutChangingPrint();
+        void fillContinueNumberingFromLastJob();
+        void fillContinueNumberingSavedXmlUnchanged();
 };
 
 

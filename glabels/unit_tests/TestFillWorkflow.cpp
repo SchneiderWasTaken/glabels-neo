@@ -33,7 +33,10 @@
 #include "merge/Record.hpp"
 #include "model/Db.hpp"
 #include "model/Model.hpp"
+#include "model/PageRenderer.hpp"
 #include "model/Settings.hpp"
+#include "model/Variable.hpp"
+#include "model/XmlLabelCreator.hpp"
 
 
 using namespace glabels;
@@ -301,4 +304,163 @@ void TestFillWorkflow::printingMovesStartPositionAndRemembersWhatWasPrinted()
         QVERIFY( jobsModel );
         QVERIFY( jobsModel->setData( jobsModel->index( 0, FillJobModel::QUANTITY_COLUMN ), 5, Qt::EditRole ) );
         QVERIFY( fv.printSignature() != before );
+}
+
+
+void TestFillWorkflow::fillContinueNumberingFromLastJob()
+{
+        model::Model model;
+        const auto& templates = model::Db::templates();
+        if ( templates.isEmpty() )
+        {
+                QSKIP( "No templates available in this build." );
+        }
+        model.setTmplate( templates.first() );
+
+        model.variables().addVariable( model::Variable( model::Variable::Type::INTEGER,
+                                                        QStringLiteral( "serial" ),
+                                                        QStringLiteral( "1" ),
+                                                        model::Variable::Increment::PER_ITEM,
+                                                        QStringLiteral( "1" ) ) );
+        // A text counter keeps its text (string variables never advance), and
+        // a fixed number never counts at all.
+        model.variables().addVariable( model::Variable( model::Variable::Type::STRING,
+                                                        QStringLiteral( "lot" ),
+                                                        QStringLiteral( "B-07" ),
+                                                        model::Variable::Increment::PER_ITEM,
+                                                        QStringLiteral( "1" ) ) );
+        model.variables().addVariable( model::Variable( model::Variable::Type::INTEGER,
+                                                        QStringLiteral( "fixed" ),
+                                                        QStringLiteral( "42" ),
+                                                        model::Variable::Increment::NEVER,
+                                                        QStringLiteral( "0" ) ) );
+
+        // Model level: a fresh 3-label job runs the serial 1..3 and a job that
+        // starts at 4 runs it 4..6 (both simple-project walks, like printing).
+        model::PageRenderer renderer( &model );
+        renderer.setNCopies( 3 );
+        const QMap<QString,QString> end1 = renderer.simulatedVariableEndValues();
+        QCOMPARE( end1.value( QStringLiteral( "serial" ) ), QStringLiteral( "4" ) );
+        QCOMPARE( end1.value( QStringLiteral( "lot" ) ), QStringLiteral( "B-07" ) );
+        QCOMPARE( end1.value( QStringLiteral( "fixed" ) ), QStringLiteral( "42" ) );
+
+        renderer.setVariableStartValues( { { QStringLiteral( "serial" ), QStringLiteral( "4" ) } } );
+        QCOMPARE( renderer.simulatedVariableEndValues().value( QStringLiteral( "serial" ) ),
+                  QStringLiteral( "7" ) );
+
+        // Per-copy and per-page semantics come straight from the renderer too:
+        // per copy advances once per complete pass of records (once per fill job),
+        // per page advances once per sheet boundary crossed.
+        model.variables().addVariable( model::Variable( model::Variable::Type::INTEGER,
+                                                        QStringLiteral( "copyCtr" ),
+                                                        QStringLiteral( "100" ),
+                                                        model::Variable::Increment::PER_COPY,
+                                                        QStringLiteral( "1" ) ) );
+        model.variables().addVariable( model::Variable( model::Variable::Type::INTEGER,
+                                                        QStringLiteral( "pageCtr" ),
+                                                        QStringLiteral( "10" ),
+                                                        model::Variable::Increment::PER_PAGE,
+                                                        QStringLiteral( "5" ) ) );
+        renderer.setVariableStartValues( QMap<QString,QString>() );
+        renderer.setNCopies( 3 * model.frame()->nLabels() );
+        const QMap<QString,QString> endSheet = renderer.simulatedVariableEndValues();
+        QCOMPARE( endSheet.value( QStringLiteral( "copyCtr" ) ),
+                  QString::number( 100 + 3 * model.frame()->nLabels() ) );
+        QCOMPARE( endSheet.value( QStringLiteral( "pageCtr" ) ), QStringLiteral( "25" ) );
+
+        // Fill workflow: the option is off by default.
+        FillView fv;
+        fv.setModel( &model );
+        QVERIFY( fv.continueNumberingCheck );
+        QVERIFY( !fv.continueNumberingCheck->isChecked() );
+        QVERIFY( fv.numberingStartValues().isEmpty() );
+
+        fv.show();   // installs the fill merge and points the renderer at the ticked rows
+        QVERIFY( dynamic_cast<FillMerge*>( model.merge() ) );
+        QVERIFY( fv.continueNumberingCheck->isVisibleTo( &fv ) );
+
+        auto* jobsModel = qobject_cast<FillJobModel*>( fv.jobsTable->model() );
+        QVERIFY( jobsModel );
+        fv.addRowButton->click();
+        QVERIFY( jobsModel->setData( jobsModel->index( 0, FillJobModel::QUANTITY_COLUMN ), 3, Qt::EditRole ) );
+        QCOMPARE( jobsModel->checkedQuantity(), 3 );
+
+        // Option off: two jobs, and both still start at 1.
+        fv.notePrinted( 3, true );
+        fv.notePrinted( 3, true );
+        QVERIFY( fv.numberingStartValues().isEmpty() );
+        QVERIFY( fv.nextValuesLabel->toolTip().contains( QStringLiteral( "serial = 1" ) ) );
+
+        // Option on: job 1 prints 1..3, so the next job starts at 4 (and the
+        // per-copy counter advanced exactly once: one pass of the records).
+        fv.continueNumberingCheck->setChecked( true );
+        fv.notePrinted( 3, true );
+        QCOMPARE( fv.numberingStartValues().value( QStringLiteral( "serial" ) ), QStringLiteral( "4" ) );
+        QCOMPARE( fv.numberingStartValues().value( QStringLiteral( "lot" ) ), QStringLiteral( "B-07" ) );
+        QCOMPARE( fv.numberingStartValues().value( QStringLiteral( "copyCtr" ) ), QStringLiteral( "101" ) );
+        QVERIFY( !fv.numberingStartValues().contains( QStringLiteral( "fixed" ) ) );
+        QVERIFY( fv.nextValuesLabel->toolTip().contains( QStringLiteral( "serial = 4" ) ) );
+
+        // Job 2 continues: it prints 4..6.
+        fv.notePrinted( 3, true );
+        QCOMPARE( fv.numberingStartValues().value( QStringLiteral( "serial" ) ), QStringLiteral( "7" ) );
+        QCOMPARE( fv.numberingStartValues().value( QStringLiteral( "copyCtr" ) ), QStringLiteral( "102" ) );
+
+        // Reset numbering returns to the label's initial values.
+        QVERIFY( fv.resetNumberingButton->isEnabled() );
+        fv.resetNumberingButton->click();
+        QVERIFY( fv.numberingStartValues().isEmpty() );
+        QVERIFY( fv.nextValuesLabel->toolTip().contains( QStringLiteral( "serial = 1" ) ) );
+
+        // The label's own initial value was never touched.
+        QCOMPARE( model.variables().value( QStringLiteral( "serial" ) ).initialValue(), QStringLiteral( "1" ) );
+}
+
+
+void TestFillWorkflow::fillContinueNumberingSavedXmlUnchanged()
+{
+        model::Model model;
+        const auto& templates = model::Db::templates();
+        if ( templates.isEmpty() )
+        {
+                QSKIP( "No templates available in this build." );
+        }
+        model.setTmplate( templates.first() );
+
+        model.variables().addVariable( model::Variable( model::Variable::Type::INTEGER,
+                                                        QStringLiteral( "serial" ),
+                                                        QStringLiteral( "1" ),
+                                                        model::Variable::Increment::PER_ITEM,
+                                                        QStringLiteral( "1" ) ) );
+
+        QByteArray before;
+        model::XmlLabelCreator::writeBuffer( &model, before );
+        QVERIFY( !before.isEmpty() );
+
+        FillView fv;
+        fv.setModel( &model );
+        fv.show();
+        QVERIFY( dynamic_cast<FillMerge*>( model.merge() ) );
+
+        auto* jobsModel = qobject_cast<FillJobModel*>( fv.jobsTable->model() );
+        QVERIFY( jobsModel );
+        fv.addRowButton->click();
+        QVERIFY( jobsModel->setData( jobsModel->index( 0, FillJobModel::QUANTITY_COLUMN ), 3, Qt::EditRole ) );
+
+        // Two jobs with continuation on: the serial carries 4 and then 7.
+        fv.continueNumberingCheck->setChecked( true );
+        fv.notePrinted( 3, true );
+        fv.notePrinted( 3, true );
+        QCOMPARE( fv.numberingStartValues().value( QStringLiteral( "serial" ) ), QStringLiteral( "7" ) );
+
+        // The label's own values were never modified.
+        QCOMPARE( model.variables().value( QStringLiteral( "serial" ) ).initialValue(), QStringLiteral( "1" ) );
+        QCOMPARE( model.variables().value( QStringLiteral( "serial" ) ).value(), QStringLiteral( "1" ) );
+
+        // And nothing extra is saved: the XML round trip is unchanged.
+        fv.hide();   // restores the model's original merge
+
+        QByteArray after;
+        model::XmlLabelCreator::writeBuffer( &model, after );
+        QCOMPARE( before, after );
 }

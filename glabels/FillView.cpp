@@ -37,6 +37,7 @@
 #include "model/Settings.hpp"
 
 #include <QDebug>
+#include <QCheckBox>
 #include <QEventLoop>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -347,6 +348,26 @@ namespace glabels
                 footerRow->addSpacing( 6 );
                 footerRow->addWidget( startPositionLabel, 0, Qt::AlignVCenter );
                 footerRow->addWidget( startPositionSpin, 0, Qt::AlignVCenter );
+
+                // Print-time serial-counter continuation, next to "Start at position".
+                // Kept as runtime-only start values: the label's own initial values are
+                // never modified and nothing extra is saved in the .glabels file.
+                continueNumberingCheck = new QCheckBox( tr("Continue numbering from the last job"), this );
+                continueNumberingCheck->setChecked( false );
+                continueNumberingCheck->hide();
+                nextValuesLabel = new QLabel( this );
+                nextValuesLabel->setProperty( "role", QStringLiteral( "caption" ) );
+                nextValuesLabel->hide();
+                resetNumberingButton = new QPushButton( tr("Reset numbering"), this );
+                resetNumberingButton->hide();
+                footerRow->addWidget( continueNumberingCheck, 0, Qt::AlignVCenter );
+                footerRow->addWidget( nextValuesLabel, 0, Qt::AlignVCenter );
+                footerRow->addWidget( resetNumberingButton, 0, Qt::AlignVCenter );
+                connect( continueNumberingCheck, &QCheckBox::toggled,
+                         this, &FillView::onContinueNumberingToggled );
+                connect( resetNumberingButton, &QPushButton::clicked,
+                         this, &FillView::onResetNumberingClicked );
+
                 footerRow->addSpacing( 8 );
                 footerRow->addWidget( printDescriptionLabel, 1, Qt::AlignVCenter );
                 footerRow->addWidget( printButton, 0, Qt::AlignVCenter );
@@ -427,6 +448,11 @@ namespace glabels
 
                 mModel = model;
                 mRenderer.setModel( mModel );
+
+                // A (different) label was loaded: numbering restarts from the label's
+                // own initial values.
+                mCarryValues.clear();
+                applyNumberingOverrides();
 
                 if ( mModel )
                 {
@@ -889,6 +915,7 @@ namespace glabels
                 mRenderer.setIsCollated( true );
                 mRenderer.setAreGroupsContiguous( true );
                 mRenderer.setNCopies( 1 );
+                applyNumberingOverrides();
 
                 updateView();
                 publishFillRows();
@@ -1216,6 +1243,8 @@ namespace glabels
         ///
         /// A job was sent to a printer: remember what it was, and on sheet labels move "Start at
         /// position" past the labels just used so the next job continues on the same sheet.
+        /// With "Continue numbering from the last job" ticked, also remember where each counting
+        /// variable ended so the next job starts there.  Cancelled jobs never get here.
         ///
         void FillView::notePrinted( int nLabels, bool onSheets,
                                     PrintHistory::DestinationKind kind, const QString& printerName )
@@ -1230,6 +1259,22 @@ namespace glabels
                         {
                                 startPositionSpin->setValue( ( ( startPositionSpin->value() - 1 + nLabels ) % perSheet ) + 1 );
                         }
+                }
+
+                if ( mModel && nLabels > 0 && continueNumberingCheck && continueNumberingCheck->isChecked() )
+                {
+                        // The renderer still holds the job that just printed (records, start
+                        // position, collation), so its simulation is exactly what went out.
+                        const QMap<QString,QString> end = mRenderer.simulatedVariableEndValues();
+                        mCarryValues.clear();
+                        for ( const auto& v : mModel->constVariables() )
+                        {
+                                if ( v.increment() != model::Variable::Increment::NEVER )
+                                {
+                                        mCarryValues.insert( v.name(), end.value( v.name(), v.initialValue() ) );
+                                }
+                        }
+                        applyNumberingOverrides();
                 }
 
                 // Remember the job for the local print history (Reprint).  Only rows
@@ -1293,6 +1338,123 @@ namespace glabels
 
                 publishFillRows();
                 onFormChanged();
+        }
+
+
+        ///
+        /// Name -> value overrides the next job starts its counters from: the carried
+        /// end values of the previous job while "Continue numbering from the last
+        /// job" is on.  Empty when the option is off or nothing was carried yet --
+        /// in that case the label's own initial values apply (an override with the
+        /// initial value would render exactly the same).
+        ///
+        QMap<QString,QString> FillView::numberingStartValues() const
+        {
+                QMap<QString,QString> start;
+
+                if ( !mModel || !continueNumberingCheck || !continueNumberingCheck->isChecked() )
+                {
+                        return start;
+                }
+
+                for ( const auto& v : mModel->constVariables() )
+                {
+                        if ( v.increment() != model::Variable::Increment::NEVER )
+                        {
+                                const auto it = mCarryValues.constFind( v.name() );
+                                if ( it != mCarryValues.constEnd() )
+                                {
+                                        start.insert( v.name(), it.value() );
+                                }
+                        }
+                }
+
+                return start;
+        }
+
+
+        ///
+        /// Push the current numbering start values into the renderer -- the sheet preview,
+        /// Print and the system dialog all render through it, so they show what will
+        /// print -- and refresh the caption.  Runtime only; the model is never modified.
+        ///
+        void FillView::applyNumberingOverrides()
+        {
+                mRenderer.setVariableStartValues( numberingStartValues() );
+                updateNumberingCaption();
+        }
+
+
+        ///
+        /// Show what the next job starts the counters from.  The widgets stay hidden for
+        /// labels without counting variables, and the caption elides long lists.
+        ///
+        void FillView::updateNumberingCaption()
+        {
+                if ( !continueNumberingCheck || !nextValuesLabel || !resetNumberingButton )
+                {
+                        return;
+                }
+
+                QStringList parts;
+                if ( mModel )
+                {
+                        const bool continued = continueNumberingCheck->isChecked();
+                        for ( const auto& v : mModel->constVariables() )
+                        {
+                                if ( v.increment() == model::Variable::Increment::NEVER )
+                                {
+                                        continue;
+                                }
+                                const QString value = continued
+                                        ? mCarryValues.value( v.name(), v.initialValue() )
+                                        : v.initialValue();
+                                parts.append( QStringLiteral( "%1 = %2" ).arg( v.name(), value ) );
+                        }
+                }
+
+                const bool hasCounters = !parts.isEmpty();
+                continueNumberingCheck->setVisible( hasCounters );
+                nextValuesLabel->setVisible( hasCounters );
+                resetNumberingButton->setVisible( hasCounters );
+                resetNumberingButton->setEnabled( hasCounters && continueNumberingCheck->isChecked()
+                                                  && !mCarryValues.isEmpty() );
+
+                if ( !hasCounters )
+                {
+                        nextValuesLabel->setText( QString() );
+                        nextValuesLabel->setToolTip( QString() );
+                        return;
+                }
+
+                const QString full = tr( "Next: %1" ).arg( parts.join( QStringLiteral( ", " ) ) );
+                nextValuesLabel->setToolTip( full );
+                nextValuesLabel->setText( nextValuesLabel->fontMetrics()
+                                          .elidedText( full, Qt::ElideMiddle, 200 ) );
+        }
+
+
+        ///
+        /// "Continue numbering from the last job" toggled.
+        ///
+        void FillView::onContinueNumberingToggled( bool on )
+        {
+                if ( !on )
+                {
+                        // Off: the next job starts from the label's own initial values again.
+                        mCarryValues.clear();
+                }
+                applyNumberingOverrides();
+        }
+
+
+        ///
+        /// "Reset numbering" -- back to the label's initial values.
+        ///
+        void FillView::onResetNumberingClicked()
+        {
+                mCarryValues.clear();
+                applyNumberingOverrides();
         }
 
 
@@ -1439,7 +1601,7 @@ namespace glabels
                 // Zebra printers: auto-route through ZPL.
                 if ( ZplRenderer::isZebraPrinter( printerName ) )
                 {
-                        ZplRenderer::print( mModel, printerName, 1, true );
+                        ZplRenderer::print( mModel, printerName, 1, true, numberingStartValues() );
                         model::Settings::setRecentPrinter( printerName );
                         notePrinted( mJobsModel.checkedQuantity(), false, PrintHistory::DestinationKind::Zebra, printerName );
                         onFormChanged();
@@ -1545,7 +1707,7 @@ namespace glabels
                         printerName.clear();
                 }
 
-                ZplRenderer::print( mModel, printerName, 1, true );
+                ZplRenderer::print( mModel, printerName, 1, true, numberingStartValues() );
                 notePrinted( mJobsModel.checkedQuantity(), false, PrintHistory::DestinationKind::Zebra, printerName );
                 onFormChanged();
         }

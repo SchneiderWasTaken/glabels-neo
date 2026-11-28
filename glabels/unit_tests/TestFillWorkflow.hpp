@@ -46,6 +46,8 @@ private slots:
         void fullScreenPreviewOpensALargeWindowOverTheSamePages();
         void openingThePrintPageDoesNotModifyTheLabelAndSavingKeepsItsMerge();
         void aLabelWithoutFieldsStartsWithAFullSheetRow();
+        void fileSourceReadsTheFormatsTheOldMergeDialogKnew();
+        void aFileThatDoesNotMatchTheChosenFormatIsReported();
 };
 
 

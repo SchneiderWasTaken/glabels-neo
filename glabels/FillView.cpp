@@ -36,7 +36,10 @@
 #include "model/ModelTextObject.hpp"
 #include "model/Settings.hpp"
 
+#include "merge/Factory.hpp"
+
 #include <QDebug>
+#include <memory>
 #include <QCheckBox>
 #include <QEventLoop>
 #include <QFileDialog>
@@ -754,6 +757,19 @@ namespace glabels
         ///
         /// Read all rows from a CSV, TSV, or .xlsx file.
         ///
+        /// Data formats that the old Merge dialog offered, mapped to the backend that reads them
+        static QString legacyMergeId( const QString& fmt )
+        {
+                if ( fmt == QStringLiteral( "json" ) )        return QStringLiteral( "Json/Array" );
+                if ( fmt == QStringLiteral( "jsonl" ) )       return QStringLiteral( "Json/Lines" );
+                if ( fmt == QStringLiteral( "colon" ) )       return QStringLiteral( "Text/Colon/Line1Keys" );
+                if ( fmt == QStringLiteral( "colon-nokeys" ) ) return QStringLiteral( "Text/Colon" );
+                if ( fmt == QStringLiteral( "csv-nokeys" ) )  return QStringLiteral( "Text/Comma" );
+                if ( fmt == QStringLiteral( "tsv-nokeys" ) )  return QStringLiteral( "Text/Tab" );
+                return QString();
+        }
+
+
         QList<QMap<QString,QString>> FillView::readSourceRows( const QString& path,
                                                                QStringList*   headerOut,
                                                                const QString& format,
@@ -777,6 +793,36 @@ namespace glabels
                 const QString fmt = format.trimmed().isEmpty()
                         ? model::ExternalDataSource::detectFileFormat( path )
                         : format.trimmed().toLower();
+
+                const QString legacyId = legacyMergeId( fmt );
+                if ( !legacyId.isEmpty() )
+                {
+                        // Formats the old Merge dialog knew (JSON, JSON Lines, colon separated, files without a header row)
+                        std::unique_ptr<merge::Merge> legacy( merge::Factory::createMerge( legacyId ) );
+                        if ( !legacy )
+                        {
+                                if ( errorOut ) *errorOut = tr( "This data format is not available." );
+                                return rows;
+                        }
+                        legacy->setSource( path );
+                        const QStringList keys = legacy->keys();
+                        if ( legacy->recordList().isEmpty() || keys.isEmpty() )
+                        {
+                                if ( errorOut ) *errorOut = tr( "No records could be read from %1. Check that the file matches the chosen format." ).arg( path );
+                                return rows;
+                        }
+                        if ( headerOut ) *headerOut = keys;
+                        for ( const auto& record : legacy->recordList() )
+                        {
+                                QMap<QString,QString> row;
+                                for ( const QString& key : keys )
+                                {
+                                        row.insert( key, record.value( key ) );
+                                }
+                                rows.append( row );
+                        }
+                        return rows;
+                }
 
                 if ( fmt == QStringLiteral( "xlsx" ) )
                 {
@@ -2469,23 +2515,51 @@ namespace glabels
                         startDir = mModel->dirPath();
                 }
 
+                const QString legacyFilters =
+                        tr( "JSON files (*.json);;JSON Lines files (*.jsonl *.ndjson);;"
+                            "Colon separated, names on line 1 (*.txt *.colon);;"
+                            "Colon separated, no header row (*.txt *.colon);;"
+                            "Comma separated, no header row (*.csv *.txt);;"
+                            "Tab separated, no header row (*.tsv *.txt *.tab)" );
 #ifdef GLABELS_FILL_NO_XLSX
-                const QString filter = tr( "CSV / TSV files (*.csv *.tsv);;All files (*)" );
+                const QString filter = tr( "CSV / TSV files (*.csv *.tsv);;" ) + legacyFilters + tr( ";;All files (*)" );
 #else
-                const QString filter = tr( "Data files (*.csv *.tsv *.xlsx);;CSV / TSV files (*.csv *.tsv);;Excel files (*.xlsx);;All files (*)" );
+                const QString filter = tr( "Data files (*.csv *.tsv *.xlsx *.json *.jsonl *.ndjson);;CSV / TSV files (*.csv *.tsv);;Excel files (*.xlsx);;" )
+                        + legacyFilters + tr( ";;All files (*)" );
 #endif
+                QString selectedFilter;
                 const QString path = QFileDialog::getOpenFileName(
                         this,
                         tr( "Choose data file" ),
                         startDir,
-                        filter );
+                        filter,
+                        &selectedFilter );
                 if ( path.isEmpty() )
                 {
                         return;
                 }
 
+                // Files without a recognisable extension need the owner's say: the filter they picked names the layout
+                QString chosenFormat;
+                if ( selectedFilter.startsWith( tr( "Colon separated, names on line 1" ) ) )
+                {
+                        chosenFormat = QStringLiteral( "colon" );
+                }
+                else if ( selectedFilter.startsWith( tr( "Colon separated, no header row" ) ) )
+                {
+                        chosenFormat = QStringLiteral( "colon-nokeys" );
+                }
+                else if ( selectedFilter.startsWith( tr( "Comma separated, no header row" ) ) )
+                {
+                        chosenFormat = QStringLiteral( "csv-nokeys" );
+                }
+                else if ( selectedFilter.startsWith( tr( "Tab separated, no header row" ) ) )
+                {
+                        chosenFormat = QStringLiteral( "tsv-nokeys" );
+                }
+
                 QString error;
-                if ( !importFile( path, QString(), &error ) )
+                if ( !importFile( path, chosenFormat, &error ) )
                 {
                         QMessageBox::warning( this, tr( "Choose data file" ),
                                               error.isEmpty() ? tr( "Could not read %1." ).arg( path ) : error );

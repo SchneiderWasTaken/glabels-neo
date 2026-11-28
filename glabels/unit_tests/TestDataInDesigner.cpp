@@ -615,16 +615,17 @@ void TestDataInDesigner::panelListsColumnsAndOffersChoicesForFieldsThatNeedOne()
         QTRY_VERIFY_WITH_TIMEOUT( ( combo = [&]() -> QComboBox* {
                 for ( auto* c : panel->findChildren<QComboBox*>() )
                 {
-                        if ( c->accessibleName() == QStringLiteral( "Column for price" ) ) { return c; }
+                        // the panel rebuilds its rows on a timer: ignore rows that are already gone
+                        if ( c->isVisibleTo( panel ) && c->accessibleName() == QStringLiteral( "Column for price" ) ) { return c; }
                 }
                 return nullptr; }() ) != nullptr, 3000 );
 
-        bool suggestionShown = false;
-        for ( auto* b : panel->findChildren<QPushButton*>() )
-        {
-                if ( b->isVisibleTo( panel ) && b->text().contains( QStringLiteral( "Unit price" ) ) ) { suggestionShown = true; }
-        }
-        QVERIFY( suggestionShown );
+        QTRY_VERIFY_WITH_TIMEOUT( [&]() {
+                for ( auto* b : panel->findChildren<QPushButton*>() )
+                {
+                        if ( b->isVisibleTo( panel ) && b->text().contains( QStringLiteral( "Unit price" ) ) ) { return true; }
+                }
+                return false; }(), 3000 );
 
         // ${SKU} matched by name, so it is not asked about
         for ( auto* c : panel->findChildren<QComboBox*>() )

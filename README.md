@@ -122,7 +122,7 @@ job, a quantity, a Print checkbox, and a live preview of the sheet. Bring the ro
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/fill-dark.png">
-    <img src="docs/assets/readme/fill-light.png" alt="A table of six orders on the left and a live sheet preview of ten shipping labels on the right" width="100%">
+    <img src="docs/assets/readme/fill-light.png" alt="The Print tab with six orders imported from shipping-orders.csv on the left, a live sheet preview of six shipping labels on a ten-label sheet on the right, and print options below" width="100%">
   </picture>
 </p>
 

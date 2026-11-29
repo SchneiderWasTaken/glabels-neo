@@ -87,6 +87,7 @@
   function showScheme(scheme, label) {
     if (!shotA || !shotB) return;
     current = scheme;
+    root.setAttribute('data-scheme', scheme);
     var back = front === shotA ? shotB : shotA;
     back.onload = function () { back.classList.remove('off'); front.classList.add('off'); front = back; };
     back.src = shotSrc(scheme);
@@ -156,6 +157,30 @@
           if (i > Math.max(rows.length, labs.length)) { clearInterval(t); rows.forEach(function (r) { r.classList.remove('on'); }); }
         }, 380);
       }, { threshold: 0.5 }).observe(demo);
+    }
+  }
+
+  /* ---- active nav highlighting (scrollspy on home, path match on subpages) ---- */
+  var navLinks = Array.prototype.slice.call(document.querySelectorAll('.nav a'));
+  if (navLinks.length) {
+    var setNav = function (key) {
+      navLinks.forEach(function (a) { a.classList.toggle('active', a.getAttribute('data-nav') === key); });
+    };
+    var pth = location.pathname;
+    if (/\/templates\//.test(pth)) setNav('templates');
+    else if (/\/about\//.test(pth)) setNav('about');
+    else if (document.body.classList.contains('home') && 'IntersectionObserver' in window) {
+      var map = [['demos', '#demos'], ['features', '#features'], ['templates', '#templates'], ['download', '#download'], ['about', '#about']];
+      var secs = map.map(function (m) { return { key: m[0], el: document.querySelector(m[1]) }; }).filter(function (s) { return s.el; });
+      var onScroll = function () {
+        var y = window.scrollY + 140, active = '';
+        for (var i = 0; i < secs.length; i++) {
+          if (secs[i].el.offsetTop <= y) active = secs[i].key;
+        }
+        setNav(active);
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
     }
   }
 

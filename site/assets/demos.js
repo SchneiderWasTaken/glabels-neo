@@ -161,7 +161,7 @@
       .step(2).moveTo('[data-el="next-row"]', 650).click('[data-el="next-row"]', 340).wait(850).click('[data-el="next-row"]', 340).wait(950)
       .step(3).click('[data-el="next-row"]', 340).wait(1150).build(6700, 620);
     return {
-      tl: tl, keyTimes: { start: 520, mid: 1380, end: 5100 },
+      tl: tl, keyTimes: { start: 520, mid: 1720, end: 5100 },
       render: function (e, win, t) {
         var dx = 26, dy = 5;
         if (t >= 750 && t <= 1850) { var p = easeInOut((t - 750) / 1100); dx = 26 * (1 - p); dy = 5 * (1 - p); }
@@ -216,7 +216,7 @@
       .step(2).moveTo('[data-el="obj-name"]', 560, 44, 8).drag('[data-el="obj-name"]', '[data-el="obj-name"]', 1250, { fox: 44, foy: 8, tox: 0, toy: 0, arc: -5 }).wait(700)
       .step(3).moveTo('[data-el="tool-barcode"]', 620).click('[data-el="tool-barcode"]', 320).moveTo('[data-el="obj-bc"]', 580).click('[data-el="obj-bc"]', 340).wait(1150).build(8000, 620);
     return {
-      tl: tl, keyTimes: { start: 680, mid: 4350, end: 7800 },
+      tl: tl, keyTimes: { start: 680, mid: 4880, end: 7800 },
       render: function (e, win, t) {
         tog(e['tool-text'], 'on', t >= 680 && t < 3180);
         tog(e['tool-barcode'], 'on', t >= 6320 && t < 7700);

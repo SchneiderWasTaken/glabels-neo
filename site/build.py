@@ -354,7 +354,7 @@ def template_page(t, same_group, same_layout, related, brand_count):
 
     steps = ["Open gLabels Neo and choose <b>File &gt; New</b>.",
              "Search for <b>%s</b> in the product list and select it. The sheet layout, margins and safe area are set for you." % esc(t.part),
-             "Add text, barcodes, images and shapes. Use <b>Data &gt; Fill</b> to print a whole list from a CSV or Excel file.",
+             "Add text, barcodes, images and shapes. Use <b>Home &gt; Connect</b> to load rows from CSV, Excel, Google Sheets or Redash, drag columns onto your label, and print from the <b>Print</b> tab.",
              "Choose <b>Print</b>. Print on plain paper first and hold it against the sheet to check the alignment."]
     if starter:
         steps[0] = ("Download the <a href=\"%s\" download>starter file for %s</a> and open it in gLabels Neo, or choose <b>File &gt; New</b> and search for <b>%s</b>."
@@ -626,9 +626,13 @@ def main():
         'press Send on a report.</p>'
         '<h2>What the app stores on your computer</h2>'
         '<ul>'
-        '<li><strong>Label files</strong> (<code>.glabels</code>) that you save. For live data they record where the '
-        'data comes from: for Google Sheets, the spreadsheet ID, sheet name, range and sign-in mode; for Redash, the '
-        'server address, query number and parameters you entered. They never contain passwords or tokens.</li>'
+        '<li><strong>Label files</strong> (<code>.glabels</code>) that you save. For live or linked data they record '
+        'where the data comes from: for Google Sheets, the spreadsheet ID, sheet name, range and sign-in mode; for '
+        'Redash, the server address, query number and parameters you entered; for linked files (CSV, Excel, JSON), '
+        'the file path (relative when stored under the label&rsquo;s folder) and column mappings. They never contain '
+        'passwords or tokens.</li>'
+        '<li><strong>Print history</strong>, stored locally as a JSON Lines file in the app&rsquo;s data folder so '
+        'you can review and reprint past jobs without re-fetching your data source. It never leaves your computer.</li>'
         '<li><strong>Preferences</strong>, such as units and paper choices, and the Google account email shown in '
         'the app.</li>'
         '<li><strong>Credentials.</strong> Your Google refresh token and any Redash API key are kept in your '

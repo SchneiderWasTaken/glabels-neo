@@ -284,7 +284,22 @@ IDs are stable; tests should cite them.
 
 ## (f) Gap analysis vs. gLabels Neo today
 
-Ranked by user impact (H/M/L) then effort (S ≤ 2 days, M ≤ 1–2 weeks, L > 2 weeks).
+> **Implementation status as of `ebe786e` (post-`v1.9.0`, PRs #43, #45, #46):**
+> - **Closed (11 of 19):**
+>   - **#1 (GUI portion):** Pre-print checks (unmapped fields, invalid barcodes, duplicate-batch warning) run in `FillView`. *(Still open: unify GUI, CLI, and kiosk into one shared `model/` preflight module and add barcode validity to `glabelsneo` CLI.)*
+>   - **#2:** Opt-in runtime "Continue numbering from last job" with Reset.
+>   - **#3:** Local JSONL Print History dialog with safe Reprint (unlinks live source, never auto-prints).
+>   - **#4:** Quantity `0` prints nothing.
+>   - **#5:** Duplicate-batch safeguard / printed state tracking.
+>   - **#6:** Recognizes `Quantity`, `Copies`, `Count`, and `Print?` column aliases.
+>   - **#7:** CSV, TSV, Excel, JSON, JSON Lines, colon-separated, and header-less files work as saved `File` sources in the `Object | Data` panel.
+>   - **#8:** Data, Fill, Merge, and classic Print consolidated into `Object | Data` + unified **Print** tab + modal Variables (`Ctrl+4`); legacy `MergeView` and `PrintView` deleted in PR #46.
+>   - **#9:** Row filter + Check all / Uncheck all in Print tab.
+>   - **#10:** `Start at position` auto-advances on physical sheet printers (not PDF/virtual).
+>   - **#16:** `F6` / `Shift+F6` pane cycling implemented.
+> - **Still open (8 + partial #1):** #1 (shared `model/` preflight + CLI barcode validation), #11 (optional large-batch confirm on standard printers), #12 (kiosk search/scan, reprint, static Excel), #13 (`Ctrl+V` paste into Print table), #14 (persisting manually typed rows), #15 (text-overflow warning), #17 (Excel leading-zero check/warning), #18 (plain-paper test print & printer X/Y offset calibration), #19 (blank-line suppression verification).
+
+Ranked by user impact (H/M/L) then effort (S ≤ 2 days, M ≤ 1–2 weeks, L > 2 weeks). *(Historical snapshot from 2026-11-27 prior to PRs #45–#46:)*
 
 | # | Gap | What the code does today | Impact | Effort |
 |:--|:--|:--|:--|:--|

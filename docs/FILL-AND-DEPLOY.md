@@ -73,9 +73,9 @@ The Print tab can link directly to a **Google Sheet** or a **Redash** query (**P
 - Credentials (OAuth refresh tokens and Redash API keys) are stored in the OS credential store (Windows Credential Manager, macOS Keychain, or Linux Secret Service) and are **never** written to `.glabels` project files.
 - **Refresh automatically when opening this project** and **Refresh latest rows before printing** keep the rows up to date while preserving per-row `Qty`, `Print`, and any non-source columns matched by a key field.
 
-### File source (CSV / TSV / Excel)
+### File source (CSV / TSV / Excel / JSON / colon-separated)
 
-Importing a **CSV**, **TSV**, or **Excel (`.xlsx`)** file from **Home → Connect** or the **Data** section of the Content panel links it as a saved **File** source in the `.glabels` file alongside your column choices. When the file lives in or below the label's folder, its path is stored relative to the `.glabels` file so the folder can be moved together; files outside that folder are stored by absolute path. Reopening the label automatically re-reads the file and fills the table. If the file has moved or is missing, the **Data** tab of the Content panel and the banner on the Print tab show an inline `File not found: <path>` message while keeping your column choices, and **Settings…** lets you pick the file again. Use **Refresh** to re-read after editing the file, or **Unlink file** to clear the rows and remove the saved source.
+Importing a **CSV**, **TSV**, **Excel (`.xlsx`)**, **JSON**, **JSON Lines (`.jsonl`)**, **colon-separated**, or **header-less CSV/TSV/colon** file from **Home → Connect** or the **Data** tab of the Content panel links it as a saved **File** source in the `.glabels` file alongside your column choices (including `;` and `|` delimiter auto-detection for CSV). When the file lives in or below the label's folder, its path is stored relative to the `.glabels` file so the folder can be moved together; files outside that folder are stored by absolute path. Reopening the label automatically re-reads the file and fills the table. If the file has moved or is missing, the **Data** tab of the Content panel and the banner on the Print tab show an inline `File not found: <path>` message while keeping your column choices, and **Settings…** lets you pick the file again. Use **Refresh** to re-read after editing the file, or **Unlink file** to clear the rows and remove the saved source.
 
 ### Data in the designer (Google Sheets, Redash, File)
 
@@ -99,11 +99,15 @@ How columns are matched to fields, in order: the column you chose, the same name
 
 If the sheet has **no header row**, untick *First row contains column headers* in the connection dialog: the columns are then named 1, 2, 3, ... and the panel shows the first row's value under each, so you can tell them apart.
 
-### Print
+### Print, safeguards, numbering & Print History
 
-The **Print** button sends the **checked** rows to the printer (or PDF),
-starting at the position you set.  The preview mode is independent — you
-can preview one row while printing all checked rows.
+- **Print** sends the **checked** rows with `Qty > 0` to the printer (or PDF), starting at the position you set. The preview mode is independent — you can preview one row while printing all checked rows. Use **Expand preview** or **Full screen** to inspect the sheet at full size.
+- **Quantity & Print column aliases**: Columns named `Qty`, `Quantity`, `Copies`, or `Count` map to row quantity (`0` skips printing that row); `Print` or `Print?` maps to the Print checkbox.
+- **Row filter & batch controls**: Filter rows inline and use **Check all** / **Uncheck all** on the visible set.
+- **Pre-print checks**: Before sending a job, gLabels Neo checks for unmapped label fields, invalid barcodes, and duplicate batches so bad rows do not waste stock.
+- **Start at position**: Automatically advances to the next unused label after printing a partial sheet on physical sheet printers (does not advance on PDF or virtual printers).
+- **Continue numbering from last job**: When your label uses incrementing variables, opt in to continue serial numbering across jobs, with a **Reset** control to restart.
+- **Print History & safe Reprint**: Completed jobs are recorded locally as JSON Lines in your app data folder. Open **Print History** to review past runs and **Reprint** any job — reprinting unlinks any live source so the exact recorded values are loaded into the table and never auto-prints without confirmation.
 
 
 ## Deploy Tab
@@ -210,8 +214,7 @@ and types today's price for each row.
 
 ## Portable Build
 
-The full designer can also be shipped as a no-install portable folder.
-See `scripts/build-portable.ps1` (coming soon) or build manually:
+The full designer ships as a no-install portable archive built by CI (`scripts/package-windows.ps1`, `scripts/package-macos.sh`, `scripts/package-linux.sh`). To build a portable Windows folder manually:
 
 1. Build the dynamic `glabels-qt` target.
 2. Run `windeployqt` on the exe.

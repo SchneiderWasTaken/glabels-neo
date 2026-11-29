@@ -198,8 +198,8 @@ test('an auto-fix change needs Opus: a required reviewer cannot be skipped, and 
 });
 
 test('the council gets Opus and a UI-minded prompt only for an auto-fix change', () => {
-  assert.deepEqual(reviewerConfig().map((r) => r.id), ['deepseek', 'glm', 'claude-haiku']);
-  assert.deepEqual(reviewerConfig({ autoFix: true }).map((r) => r.id), ['deepseek', 'glm', 'claude-haiku', 'claude-opus']);
+  assert.deepEqual(reviewerConfig().map((r) => r.id), ['claude-haiku']);
+  assert.deepEqual(reviewerConfig({ autoFix: true }).map((r) => r.id), ['claude-haiku', 'claude-opus']);
   assert.equal(reviewerConfig({ autoFix: true }).at(-1).model, 'opus');
   const base = { title: 't', issueTitle: 'i', issueBody: 'b', summary: 's', diff: 'd', classification: { risk: 'low', reasons: [] } };
   assert.doesNotMatch(reviewPrompt(base), /USER-INTERFACE CHANGE/);

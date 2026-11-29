@@ -62,7 +62,7 @@ test('parseDiff: a rename checks both sides', () => {
 test('council: unanimous approval needs enough participants and no veto', () => {
   const two = [{ id: 'a', verdict: verdict() }, { id: 'b', verdict: verdict() }];
   assert.equal(aggregate(two, 'low').approved, true);
-  assert.equal(aggregate(two.slice(0, 1), 'low').approved, false);
+  assert.equal(aggregate(two.slice(0, 1), 'low').approved, true); // Haiku alone is the whole council (an auto-fix change also needs Opus)
   assert.equal(aggregate([], 'low').approved, false);
   assert.equal(aggregate([...two, { id: 'c', verdict: verdict({ verdict: 'request_changes' }) }], 'low').approved, false);
   assert.equal(aggregate([...two, { id: 'c', verdict: verdict({ backdoor_suspected: true }) }], 'low').approved, false);
@@ -102,7 +102,7 @@ test('validateVerdict sanitises and rejects malformed answers', () => {
 
 test('reviewerConfig: only pool members, each naming its secret, whatever the environment says', () => {
   const cfg = reviewerConfig({ COUNCIL_GEMINI_MODEL: 'g', COUNCIL_OPENROUTER_MODELS: 'anthropic/claude-opus-5' });
-  assert.deepEqual(cfg.map((r) => r.id), ['deepseek', 'glm', 'claude-haiku']);
+  assert.deepEqual(cfg.map((r) => r.id), ['claude-haiku']);
   for (const r of cfg) {
     assert.ok(POOL.some((m) => m.provider === r.provider && m.model === r.model), r.id);
     assert.equal(r.needs, r.provider === 'claude' ? 'CLAUDE_CODE_OAUTH_TOKEN' : 'OPENROUTER_API_KEY');

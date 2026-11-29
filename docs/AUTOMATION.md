@@ -48,7 +48,7 @@ Other switches (repository variables):
 |:--|:--|
 | `RELEASE_TRAIN` | `on` enables scheduled stable releases (default: off). |
 | `REPORT_ENDPOINT` | the relay URL embedded in builds. Empty = the app only offers the browser flow. |
-| `MODEL_POOL` | optional comma-separated model ids (`deepseek`, `glm`, `claude-sonnet`, `claude-haiku`) to restrict triage and fixes to. It can only narrow the pool (see *Models and cost*). |
+| `MODEL_POOL` | optional comma-separated model ids to restrict a stage to. Only `claude-haiku` runs routine stages now, so there is nothing to narrow; it can never add a model (see *Models and cost*). |
 | `TRIAGE_MAX_PER_HOUR`, `FIX_MAX_PER_DAY` | budget guards (defaults 30 and 8). |
 
 To stop everything instantly: set `AUTOMATION_LEVEL` to `0`, and `ENABLED = "false"` in the relay.
@@ -127,21 +127,21 @@ three independent places:
 Independent reviewers see the same diff, the issue (marked untrusted) and the deterministic classification, and answer
 with a structured verdict. **Approval requires every reviewer that was asked to answer and approve** (any `request_changes`,
 backdoor suspicion, scope complaint or blocking concern is a veto; a reviewer that errors out blocks approval - it cannot
-quietly drop out of the vote), at least two to take part, and the combined risk not to be `blocked`. The result is a commit status **`Council`** on the exact reviewed commit - a later push invalidates it.
+quietly drop out of the vote), at least one to take part, and the combined risk not to be `blocked`. The result is a commit status **`Council`** on the exact reviewed commit - a later push invalidates it.
 
-Members: `deepseek`, `glm` and `claude-haiku` from the pool below, each joining when its secret exists. A missing key only makes
-approval harder (two must take part and all who take part must approve).
+Members: `claude-haiku` alone, plus `claude-opus` as a required second reviewer of `auto-fix` pull requests. A missing key only makes
+approval harder (the council needs its reviewer and every reviewer that takes part must approve).
 
 ### Models and cost (`.github/agents/model-policy.mjs`)
 
-Only five models can ever run, and the work is spread over them so no single budget or usage limit carries it all:
+Every routine stage (triage, fixes, council) runs on **Claude Haiku**, on the Claude subscription, so nothing is billed per token. DeepSeek, GLM and Sonnet stay in the allowlist but no stage uses them (OpenRouter spend was running out too fast). To bring one back: add its id to a stage in `model-policy.mjs`, pass `OPENROUTER_API_KEY` and the `setup-opencode` step back to the workflows.
 
 | id | model | paid by | used for |
 |:--|:--|:--|:--|
-| `deepseek` | OpenRouter `deepseek/deepseek-v4.1-flash-1017` | per token ($0.15 / $0.60 per million) | triage, fixes, council |
-| `glm` | OpenRouter `z-ai/glm-5.3-flash` | per token ($0.12 / $0.38 per million) | triage, fixes, council |
-| `claude-sonnet` | Claude Sonnet | Claude subscription | fixes |
-| `claude-haiku` | Claude Haiku | Claude subscription | triage, council |
+| `deepseek` | OpenRouter `deepseek/deepseek-v4.1-flash-1017` | per token ($0.15 / $0.60 per million) | nothing (switched off) |
+| `glm` | OpenRouter `z-ai/glm-5.3-flash` | per token ($0.12 / $0.38 per million) | nothing (switched off) |
+| `claude-sonnet` | Claude Sonnet | Claude subscription | nothing (switched off) |
+| `claude-haiku` | Claude Haiku | Claude subscription | triage, fixes, council |
 | `claude-opus` | Claude Opus | Claude subscription | council, only for `auto-fix` pull requests (required) |
 
 - **Rotation**: the issue (or PR) number picks which member goes first, so work spreads evenly; if a member fails (usage limit,
@@ -223,9 +223,8 @@ in `policy.mjs` and covered by tests.
 
 ## Operating notes
 
-- Secrets used: `CLAUDE_OAUTH_TOKEN` (Claude Sonnet/Haiku), `OPENROUTER_API_KEY` (DeepSeek and GLM; either one alone is enough to
-  run, both give the full pool), the
-  relay's GitHub token (kept only as an encrypted value of the DigitalOcean Function, never in the repository).
+- Secrets used: `CLAUDE_OAUTH_TOKEN` (Claude Haiku, and Opus for `auto-fix` reviews). `OPENROUTER_API_KEY` is no longer read by any workflow.
+- The relay's GitHub token (kept only as an encrypted value of the DigitalOcean Function, never in the repository).
 - Repository setting needed: *Settings > Actions > General > Workflow permissions > Allow GitHub Actions to create and
   approve pull requests*.
 - Branch protection: `main` requires `CI OK` and `Lint OK`; repository admins can bypass for maintenance.
@@ -243,7 +242,7 @@ Still to do by the maintainer, once:
    embed it. Until then the app offers only the browser flow.
 2. **Level** - set `AUTOMATION_LEVEL` (see above). It was rehearsed end to end at level 3.
 3. **Releases** - set `RELEASE_TRAIN` to `on` when you want the 10:00 / 14:00 schedule to start.
-4. **Models** - `OPENROUTER_API_KEY` and `CLAUDE_OAUTH_TOKEN` are set; run **Model smoke test** once to confirm every member works.
+4. **Models** - `CLAUDE_OAUTH_TOKEN` is set; run **Model smoke test** once to confirm Haiku (and Opus) work.
 
 ## Rehearsal log
 

@@ -23,6 +23,7 @@ const ANSWER = { type: 'object', required: ['answer'], properties: { answer: { t
 const SUMMARY = { type: 'object', required: ['summary'], properties: { summary: { type: 'string' } } };
 
 for (const member of POOL) {
+  if (!Object.values(STAGES).some((ids) => ids.includes(member.id))) continue; // allowlisted, but no stage uses it
   if (!process.env[NEEDS[member.provider]]) {
     console.log(`skip  ${member.id}: ${NEEDS[member.provider]} is not set`);
     continue;

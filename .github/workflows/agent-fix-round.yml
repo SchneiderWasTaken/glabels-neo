@@ -26,8 +26,6 @@ on:
     secrets:
       CLAUDE_OAUTH_TOKEN:
         required: false
-      OPENROUTER_API_KEY:
-        required: false
     outputs:
       status:
         description: continue | ok | cannot-fix | blocked | failed
@@ -61,8 +59,6 @@ jobs:
 
       - name: Set up Claude Code
         uses: ./.github/actions/setup-claude
-      - name: Set up opencode
-        uses: ./.github/actions/setup-opencode
 
       - name: Download the previous round
         if: inputs.prev_round > 0
@@ -90,7 +86,6 @@ jobs:
         id: agent
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_OAUTH_TOKEN }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           MODEL_POOL: ${{ vars.MODEL_POOL }}
           ROUND: ${{ inputs.round }}
         run: node .github/agents/fix-step.mjs agent

@@ -20,7 +20,8 @@ test('the pool is DeepSeek V4.1 flash 1017, GLM 5.3 flash, and Claude Sonnet, Ha
   assert.deepEqual([...STAGES['council-auto']], ['claude-opus']);
   assert.equal(new Set(POOL.map((m) => m.id)).size, POOL.length);
   for (const ids of Object.values(STAGES)) ids.forEach(memberById); // every stage member exists
-  assert.ok(STAGES.fix.includes('claude-sonnet') && !STAGES.fix.includes('claude-haiku'), 'code edits use Sonnet, not Haiku');
+  // usage went to OpenRouter too fast: every routine stage runs on Claude Haiku alone, nothing is billed per token
+  for (const stage of ['triage', 'fix', 'council']) assert.deepEqual([...STAGES[stage]], ['claude-haiku'], stage);
 });
 
 test('allowed models pass, with or without the openrouter/ prefix', () => {
@@ -44,31 +45,23 @@ test('everything else is refused: other models, aliases, variants, other provide
 });
 
 test('candidates: stage pools, secrets and rotation', () => {
-  assert.deepEqual(candidatesFor('triage', { env: KEYS, seed: 0 }).map((m) => m.id), ['deepseek', 'glm', 'claude-haiku']);
-  assert.deepEqual(candidatesFor('triage', { env: KEYS, seed: 1 }).map((m) => m.id), ['glm', 'claude-haiku', 'deepseek']);
-  assert.deepEqual(candidatesFor('triage', { env: KEYS, seed: 2 }).map((m) => m.id), ['claude-haiku', 'deepseek', 'glm']);
-  assert.deepEqual(candidatesFor('triage', { env: KEYS, seed: 3 }).map((m) => m.id), ['deepseek', 'glm', 'claude-haiku']);
-  assert.deepEqual(candidatesFor('fix', { env: KEYS, seed: 2 }).map((m) => m.id), ['claude-sonnet', 'deepseek', 'glm']);
-  assert.deepEqual(candidatesFor('triage', { env: KEYS, seed: -1 }).map((m) => m.id), ['claude-haiku', 'deepseek', 'glm']);
-  assert.deepEqual(candidatesFor('triage', { env: KEYS, seed: 'x' }).map((m) => m.id), ['deepseek', 'glm', 'claude-haiku']);
-  // work spreads evenly: over many items every member starts about the same number of times
-  const starts = {};
-  for (let n = 1; n <= 300; n++) starts[candidatesFor('fix', { env: KEYS, seed: n })[0].id] = (starts[candidatesFor('fix', { env: KEYS, seed: n })[0].id] ?? 0) + 1;
-  assert.deepEqual(Object.values(starts), [100, 100, 100]);
-  // a member without its secret is skipped
-  assert.deepEqual(candidatesFor('triage', { env: { OPENROUTER_API_KEY: 'k' }, seed: 2 }).map((m) => m.id), ['deepseek', 'glm']);
+  for (const stage of ['triage', 'fix', 'council']) {
+    for (const seed of [0, 1, 2, 3, -1, 'x']) assert.deepEqual(candidatesFor(stage, { env: KEYS, seed }).map((m) => m.id), ['claude-haiku'], `${stage} ${seed}`);
+  }
+  // a member without its secret is skipped: the OpenRouter key alone runs nothing
+  assert.throws(() => candidatesFor('triage', { env: { OPENROUTER_API_KEY: 'k' }, seed: 2 }), /no model is available/);
   assert.deepEqual(candidatesFor('triage', { env: { CLAUDE_CODE_OAUTH_TOKEN: 'k' } }).map((m) => m.id), ['claude-haiku']);
   assert.throws(() => candidatesFor('triage', { env: {} }), /no model is available/);
   assert.throws(() => candidatesFor('nope', { env: KEYS }), /unknown stage/);
 });
 
 test('MODEL_POOL can only narrow the pool, never widen it', () => {
-  assert.deepEqual(candidatesFor('triage', { env: { ...KEYS, MODEL_POOL: 'glm,claude-haiku' } }).map((m) => m.id), ['glm', 'claude-haiku']);
-  // ids a stage does not allow are ignored: Haiku never edits code
-  assert.deepEqual(candidatesFor('fix', { env: { ...KEYS, MODEL_POOL: 'claude-haiku,glm' } }).map((m) => m.id), ['glm']);
+  assert.deepEqual(candidatesFor('triage', { env: { ...KEYS, MODEL_POOL: 'glm,claude-haiku' } }).map((m) => m.id), ['claude-haiku']);
+  // ids a stage does not allow are ignored: a repository variable cannot bring OpenRouter or Sonnet back
+  assert.throws(() => candidatesFor('fix', { env: { ...KEYS, MODEL_POOL: 'glm,deepseek,claude-sonnet' } }), /no model is available/);
   assert.throws(() => candidatesFor('fix', { env: { ...KEYS, MODEL_POOL: 'gemini-neon' } }), /unknown model/);
   assert.throws(() => candidatesFor('fix', { env: { ...KEYS, MODEL_POOL: 'anthropic/claude-opus-5' } }), /unknown model/);
-  assert.throws(() => candidatesFor('fix', { env: { ...KEYS, MODEL_POOL: 'claude-haiku' } }), /no model is available/);
+  assert.deepEqual(candidatesFor('fix', { env: { ...KEYS, MODEL_POOL: 'claude-haiku' } }).map((m) => m.id), ['claude-haiku']);
 });
 
 test('price ceiling: DeepSeek V4.1 flash 1017 is the most expensive OpenRouter model allowed', () => {

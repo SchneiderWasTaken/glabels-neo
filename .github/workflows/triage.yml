@@ -63,14 +63,11 @@ jobs:
           persist-credentials: false
       - name: Set up Claude Code
         uses: ./.github/actions/setup-claude
-      - name: Set up opencode
-        uses: ./.github/actions/setup-opencode
       - name: Triage
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_OAUTH_TOKEN }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           MODEL_POOL: ${{ vars.MODEL_POOL }}
         run: node .github/agents/triage.mjs
       - name: Upload result

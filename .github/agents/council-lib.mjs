@@ -8,7 +8,8 @@ import { UNTRUSTED_NOTICE, sanitizeForComment, untrusted } from './lib.mjs';
 import { NEEDS, STAGES, memberById } from './model-policy.mjs';
 import { maxRisk } from './policy.mjs';
 
-export const MIN_PARTICIPANTS = 2;
+// One: the council is Claude Haiku alone (model-policy.mjs).  An `auto-fix` change still needs Opus too (required reviewer).
+export const MIN_PARTICIPANTS = 1;
 
 /**
  * Reviewers: the pool members the council stage may use (model-policy.mjs), whatever the environment says.  Each needs

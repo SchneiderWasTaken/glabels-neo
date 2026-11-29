@@ -23,11 +23,15 @@ export const POOL = Object.freeze([
   Object.freeze({ id: 'claude-opus', provider: 'claude', model: 'opus' }),
 ]);
 
-/** Which pool members each stage may use.  Haiku is for reading tasks; code edits use Sonnet. */
+/**
+ * Which pool members each stage may use.  Every stage runs on Claude Haiku (subscription, no per-token bill).  The
+ * OpenRouter models and Sonnet stay in POOL, so they remain allowlisted and price-gated, but no stage lists them: to turn
+ * one back on, add its id to a stage here (and pass OPENROUTER_API_KEY and the opencode setup back to the workflows).
+ */
 export const STAGES = Object.freeze({
-  triage: ['deepseek', 'glm', 'claude-haiku'],
-  fix: ['deepseek', 'glm', 'claude-sonnet'],
-  council: ['deepseek', 'glm', 'claude-haiku'],
+  triage: ['claude-haiku'],
+  fix: ['claude-haiku'],
+  council: ['claude-haiku'],
   // Reviewers added to the council for an `auto-fix` pull request, all REQUIRED to take part and approve (council-lib.mjs).
   'council-auto': ['claude-opus'],
 });

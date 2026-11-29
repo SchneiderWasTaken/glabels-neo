@@ -88,6 +88,10 @@ def main():
                 except ET.ParseError as e:
                     problems.append("%s: not well-formed XML (%s)" % (rel, e))
 
+    for req in ("index.html", "about/index.html", "privacy/index.html", "templates/index.html"):
+        if req not in pages:
+            problems.append("required page missing: %s" % req)
+
     for rel, p in pages.items():
         if rel != "404.html":
             if p.h1 != 1:

@@ -124,6 +124,7 @@ NAV = [
     ("Demos", "/#demos", "demos"),
     ("Templates", "/templates/", "templates"),
     ("Download", "/#download", "download"),
+    ("About", "/about/", "about"),
 ]
 
 THEME_INIT = ("try{var t=localStorage.getItem('gn-theme');"
@@ -192,6 +193,7 @@ def page(title, description, path, body, jsonld=None, extra_head="", body_class=
     </div>
     <div>
       <h2>Project</h2>
+      <a href="{about}">About the developer</a>
       <a href="{repo}">Source code on GitHub</a>
       <a href="{repo}/issues">Report a problem</a>
       <a href="{privacy}">Privacy</a>
@@ -216,7 +218,7 @@ def page(title, description, path, body, jsonld=None, extra_head="", body_class=
            js=esc(url("/assets/app.js")), home=esc(url("/")), logo=esc(url("/assets/logo-horizontal.svg")),
            logo_dark=esc(url("/assets/logo-horizontal-onDark.svg")),
            nav=nav, dl=esc(url("/#download")), body=body, features=esc(url("/#features")),
-           templates=esc(url("/templates/")), privacy=esc(url("/privacy/")), repo=REPO)
+           templates=esc(url("/templates/")), about=esc(url("/about/")), privacy=esc(url("/privacy/")), repo=REPO)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -597,6 +599,23 @@ def main():
     demos_script = '<script src="%s" defer></script>\n' % esc(url("/assets/demos.js"))
     write(out, "/index.html", page(meta["title"], meta["description"], "/", landing, ld,
                                    extra_head=demos_head, body_class="home", extra_scripts=demos_script))
+
+    # About the developer standalone page
+    with open(os.path.join(HERE, "src", "about.html"), encoding="utf-8") as f:
+        about_body = f.read().replace("{{BASE}}", BASE).replace("{{REPO}}", REPO)
+    about_ld = [
+        {"@context": "https://schema.org", "@type": "Person", "name": "John Schneider",
+         "url": "https://johnschneider.dev", "sameAs": ["https://github.com/SchneiderWasTaken"]},
+        {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": absolute("/")},
+            {"@type": "ListItem", "position": 2, "name": "About", "item": absolute("/about/")},
+        ]},
+    ]
+    write(out, "/about/index.html",
+          page("About the developer | " + SITE_NAME,
+               "About the developer behind gLabels Neo, the free open-source label maker: why John built it, why it costs nothing, and how to read the code.",
+               "/about/", about_body, about_ld))
+    sitemap.append("/about/")
 
     # Privacy policy (required for Google OAuth brand verification; linked from every page's footer).
     # Every statement here was checked against the code: see docs/GOOGLE-SHEETS-SETUP.md and the

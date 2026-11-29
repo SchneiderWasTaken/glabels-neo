@@ -16,38 +16,485 @@
         <li>GPL open source</li>
       </ul>
     </div>
-    <div>
-      <svg class="hero-art" viewBox="0 0 640 400" role="img" aria-label="Animation: a shipping label being designed in gLabels Neo, with an element snapping to a guide">
-        <rect class="win" x="8" y="8" width="624" height="384" rx="14"/>
-        <path class="bar" d="M8 22a14 14 0 0 1 14-14h596a14 14 0 0 1 14 14v34H8z"/>
-        <circle cx="26" cy="32" r="5" fill="#f87171"/><circle cx="44" cy="32" r="5" fill="#fbbf24"/><circle cx="62" cy="32" r="5" fill="#34d399"/>
-        <rect class="tab" x="86" y="23" width="44" height="18" rx="9"/>
-        <rect class="chip" x="138" y="25" width="38" height="14" rx="7"/><rect class="chip" x="184" y="25" width="38" height="14" rx="7"/>
-        <rect class="chip" x="230" y="25" width="38" height="14" rx="7"/><rect class="chip" x="276" y="25" width="38" height="14" rx="7"/>
-        <rect x="8" y="56" width="624" height="56" fill="var(--win)"/>
-        <g class="chip"><rect x="24" y="68" width="34" height="32" rx="8"/><rect x="68" y="68" width="34" height="32" rx="8"/><rect x="112" y="68" width="34" height="32" rx="8"/>
-          <rect x="170" y="68" width="34" height="32" rx="8"/><rect x="214" y="68" width="34" height="32" rx="8"/><rect x="258" y="68" width="34" height="32" rx="8"/><rect x="316" y="68" width="90" height="32" rx="8"/></g>
-        <rect class="canvas" x="8" y="112" width="624" height="280"/>
-        <path class="canvas" d="M8 392v-14h624v14a0 0 0 0 1 0 0z"/>
-        <g class="a-all">
-          <rect class="lbl a-outline" pathLength="1" x="100" y="132" width="440" height="244" rx="24"/>
-          <g class="grid">{{GRID}}</g>
-          <rect class="navy a-banner" x="122" y="150" width="396" height="32" rx="4"/>
-          <text class="t-white a-banner-t" x="136" y="171">HARBOR &amp; PINE COFFEE  -  PRIORITY SHIPPING</text>
-          <text class="t-sm" x="136" y="203">SHIP TO</text>
-          <g class="a-move"><text class="t-name a-name" x="136" y="233">Maya Okafor</text></g>
-          <g class="a-addr"><text class="t-addr" x="136" y="260">2210 Alder Street, Apt 4B</text><text class="t-addr" x="136" y="280">Seattle, WA 98122</text></g>
-          <g class="a-dm">{{DATAMATRIX}}</g>
-          <g class="bars a-bars">{{BARCODE}}</g>
-          <text class="t-addr" x="440" y="352" text-anchor="end" style="font-weight:700">Order 20418</text>
-          <g class="a-guide"><line class="guide" x1="136" y1="124" x2="136" y2="384"/>
-            <rect class="pill" x="144" y="124" width="62" height="20" rx="10"/><text class="pill-t" x="175" y="138" text-anchor="middle">Safe area</text></g>
-          <g class="a-sel"><rect class="sel" x="132" y="206" width="188" height="36"/>
-            <rect class="handle" x="128" y="202" width="8" height="8"/><rect class="handle" x="316" y="202" width="8" height="8"/>
-            <rect class="handle" x="128" y="238" width="8" height="8"/><rect class="handle" x="316" y="238" width="8" height="8"/></g>
-          <g class="a-cursor"><path class="cursor" d="M230 236l0 18 5-5 4 9 4-2-4-9 7 0z"/></g>
-        </g>
-      </svg>
+    <div class="hero-demo" data-demo="hero">
+      <div class="demo-stage demo-app" role="img" aria-label="Interactive animation of the gLabels Neo editor: aligning a shipping label name to the safe-area guide and stepping through live spreadsheet rows">
+        <div class="demo-win">
+          <div class="m-top">
+            <span class="m-dots"><i></i><i></i><i></i></span>
+            <span class="m-file">File</span>
+            <div class="m-tabs">
+              <span class="m-tab on">Home</span><span class="m-tab">Label</span><span class="m-tab">Print</span><span class="m-tab">View</span><span class="m-tab">Help</span>
+              <span class="m-tab ctx show" data-el="ctx-text">Text</span>
+            </div>
+          </div>
+          <div class="m-ribbon">
+            <div class="m-grp">
+              <span class="m-rbtn on"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M4 4l7 17 2.5-6.5L20 12z"/></svg>Select</span>
+              <span class="m-rbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>Text</span>
+              <span class="m-rbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M4 6v12M8 6v12M12 6v12M16 6v12M20 6v12"/></svg>Barcode</span>
+            </div>
+            <div class="m-grp">
+              <span class="m-chip-bar">Segoe UI</span>
+              <span class="m-chip-bar">16 pt</span>
+              <span class="m-rbtn on" style="min-width:28px;height:28px;font-weight:800">B</span>
+            </div>
+            <div class="m-grp">
+              <span class="m-rbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/></svg>Connect</span>
+            </div>
+          </div>
+          <div class="m-body">
+            <div class="m-work">
+              <div class="m-paper hero-paper">
+                <div class="m-guide" data-el="guide"><span class="m-pill">Safe area</span></div>
+                <div class="m-banner">HARBOR &amp; PINE COFFEE - PRIORITY SHIPPING</div>
+                <div class="hero-mid">
+                  <div style="flex:1;min-width:0">
+                    <div class="m-kicker">SHIP TO</div>
+                    <div class="m-selbox on" data-el="name-box">
+                      <span class="m-h tl"></span><span class="m-h tr"></span><span class="m-h bl"></span><span class="m-h br"></span>
+                      <div class="hero-name" data-el="name-val">Maya Okafor</div>
+                    </div>
+                    <div class="hero-addr">
+                      <div data-el="street-val">2210 Alder Street, Apt 4B</div>
+                      <div data-el="city-val">Seattle, WA 98122</div>
+                    </div>
+                  </div>
+                  {{HERO_DM}}
+                </div>
+                <div class="hero-foot">
+                  <div class="m-bars" data-el="bars"></div>
+                  <div class="hero-order" data-el="order-val">Order 20418</div>
+                </div>
+              </div>
+            </div>
+            <aside class="m-panel">
+              <div class="m-ptabs"><span class="m-ptab">Object</span><span class="m-ptab on">Data</span></div>
+              <div class="d-panel-body">
+                <div class="d-src"><span>shipping-orders.csv</span><span>6 rows</span></div>
+                <div class="d-chip"><span class="d-chip-l">name</span><span class="d-chip-r on">On label</span></div>
+                <div class="d-chip"><span class="d-chip-l">city</span><span class="d-chip-r on">On label</span></div>
+                <div class="d-chip"><span class="d-chip-l">order</span><span class="d-chip-r on">On label</span></div>
+                <div class="d-rowbar">
+                  <span data-el="row-label">Row 1 of 6</span>
+                  <span style="display:inline-flex;gap:4px">
+                    <span class="d-stepbtn">&lt;</span>
+                    <span class="d-stepbtn" data-el="next-row">&gt;</span>
+                  </span>
+                </div>
+              </div>
+            </aside>
+          </div>
+          <div class="m-status"><span>Avery 5163 · 4 x 2 in · 10 per sheet</span><span>Live row preview: On</span></div>
+        </div>
+      </div>
+      <div class="demo-bar">
+        <span>Live preview: snap to safe area and step through rows</span>
+        <div class="demo-ctrls">
+          <button class="demo-btn" type="button" data-action="toggle" aria-pressed="false">Pause</button>
+          <button class="demo-btn" type="button" data-action="replay">Replay</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt band demos-wrap" id="demos">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <h2>See how a label goes from sheet to printer</h2>
+      <p>Every step happens right on your desktop: pick your stock, snap objects into place, drag spreadsheet columns onto fields and print with pre-flight checks.</p>
+    </div>
+
+    <div class="scene-list">
+      <!-- Scene 1: Pick your label sheet -->
+      <article class="scene rv" data-demo="pick">
+        <div class="scene-copy">
+          <span class="scene-num">01 · Templates</span>
+          <h3>Pick your label sheet</h3>
+          <p class="scene-cap">Type the part number from your box of labels and gLabels Neo filters {{TEMPLATES}} templates and sets the exact sheet layout for you.</p>
+          <ul class="step-chips" aria-label="Demo steps">
+            <li><button class="step-chip" type="button"><i></i>1. Search stock</button></li>
+            <li><button class="step-chip" type="button"><i></i>2. Filter list</button></li>
+            <li><button class="step-chip" type="button"><i></i>3. Select Avery 5160</button></li>
+            <li><button class="step-chip" type="button"><i></i>4. Sheet ready</button></li>
+          </ul>
+          <div class="demo-bar">
+            <div class="demo-prog" aria-hidden="true"><i></i></div>
+            <div class="demo-ctrls">
+              <button class="demo-btn" type="button" data-action="toggle" aria-pressed="false">Pause</button>
+              <button class="demo-btn" type="button" data-action="replay">Replay</button>
+            </div>
+          </div>
+        </div>
+        <div class="scene-media">
+          <div class="demo-stage demo-app" role="img" aria-label="Animation: searching 5160 in the template picker, filtering matches, selecting Avery 5160 and drawing all 30 label slots on the sheet">
+            <div class="demo-win">
+              <div class="m-top">
+                <span class="m-dots"><i></i><i></i><i></i></span>
+                <span class="m-win-title">New label - Select product</span>
+              </div>
+              <div class="pick-body">
+                <div class="pick-left">
+                  <div class="m-ptabs" style="padding:0 0 2px;margin:-2px 0 2px"><span class="m-ptab on">Search all</span><span class="m-ptab">Recent</span></div>
+                  <div class="pick-input" data-el="search"><span data-el="search-txt">5160</span><span class="m-caret" data-el="search-caret"></span></div>
+                  <div class="pick-box"><b>Paper size</b><span>&#9745; US sizes</span><span>&#9744; ISO sizes</span><span>&#9745; Roll / thermal</span></div>
+                  <div class="pick-box"><b>Category</b><span>&#9673; All labels</span><span>&#9675; Address</span><span>&#9675; Shipping</span></div>
+                </div>
+                <div class="pick-mid">
+                  <div class="pick-meta"><span>Products</span><span data-el="match-count">3 matching sheets</span></div>
+                  <div class="pick-grid">
+                    <div class="pick-card dim" data-card="5026"><div class="pick-thumb" style="grid-template-columns:1fr 1fr"><i></i><i></i><i></i><i></i><i></i><i></i></div><span>Avery 5026</span></div>
+                    <div class="pick-card sel" data-card="5160" data-el="card-5160"><div class="pick-thumb" style="grid-template-columns:repeat(3,1fr)"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span>Avery 5160</span></div>
+                    <div class="pick-card dim" data-card="5163"><div class="pick-thumb" style="grid-template-columns:1fr 1fr"><i></i><i></i><i></i><i></i></div><span>Avery 5163</span></div>
+                    <div class="pick-card dim" data-card="5164"><div class="pick-thumb" style="grid-template-columns:1fr 1fr"><i></i><i></i></div><span>Avery 5164</span></div>
+                    <div class="pick-card" data-card="8160"><div class="pick-thumb" style="grid-template-columns:repeat(3,1fr)"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span>Avery 8160</span></div>
+                    <div class="pick-card" data-card="5260"><div class="pick-thumb" style="grid-template-columns:repeat(3,1fr)"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><span>Avery 5260</span></div>
+                  </div>
+                </div>
+                <div class="pick-right">
+                  <h4 data-el="pick-title">Avery 5160</h4>
+                  <div class="pick-spec" data-el="pick-spec">US Letter · 30 per sheet · 2-5/8 x 1 in</div>
+                  <div class="pick-sheet">{{PICK_SLOTS}}</div>
+                  <div class="pick-foot"><span class="m-btn">Cancel</span><span class="m-btn accent" data-el="select-btn">Select</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Scene 2: Design in a click -->
+      <article class="scene flip rv" data-demo="design">
+        <div class="scene-copy">
+          <span class="scene-num">02 · Ribbon editor</span>
+          <h3>Design in a click</h3>
+          <p class="scene-cap">Pick Text or Barcode from the Home ribbon, type directly on the label, and snap objects cleanly to the safe-area guides.</p>
+          <ul class="step-chips" aria-label="Demo steps">
+            <li><button class="step-chip" type="button"><i></i>1. Pick Text tool</button></li>
+            <li><button class="step-chip" type="button"><i></i>2. Type on canvas</button></li>
+            <li><button class="step-chip" type="button"><i></i>3. Snap to guide</button></li>
+            <li><button class="step-chip" type="button"><i></i>4. Drop barcode</button></li>
+          </ul>
+          <div class="demo-bar">
+            <div class="demo-prog" aria-hidden="true"><i></i></div>
+            <div class="demo-ctrls">
+              <button class="demo-btn" type="button" data-action="toggle" aria-pressed="false">Pause</button>
+              <button class="demo-btn" type="button" data-action="replay">Replay</button>
+            </div>
+          </div>
+        </div>
+        <div class="scene-media">
+          <div class="demo-stage demo-app" role="img" aria-label="Animation: selecting the Text tool on the ribbon, typing SHIP TO on the canvas, dragging a text block until it snaps to the safe-area guide, and adding a barcode">
+            <div class="demo-win">
+              <div class="m-top">
+                <span class="m-dots"><i></i><i></i><i></i></span>
+                <span class="m-file">File</span>
+                <div class="m-tabs">
+                  <span class="m-tab on">Home</span><span class="m-tab">Label</span><span class="m-tab">Print</span><span class="m-tab">View</span><span class="m-tab">Help</span>
+                  <span class="m-tab ctx" data-el="ctx-text">Text</span>
+                </div>
+              </div>
+              <div class="m-ribbon">
+                <div class="m-grp">
+                  <span class="m-rbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M4 4l7 17 2.5-6.5L20 12z"/></svg>Select</span>
+                  <span class="m-rbtn" data-el="tool-text"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>Text</span>
+                  <span class="m-rbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>Box</span>
+                  <span class="m-rbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-6 6"/></svg>Image</span>
+                  <span class="m-rbtn" data-el="tool-barcode"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M4 6v12M8 6v12M12 6v12M16 6v12M20 6v12"/></svg>Barcode</span>
+                </div>
+                <div class="m-grp">
+                  <span class="m-chip-bar">Snap: On</span>
+                  <span class="m-chip-bar">Grid: 0.125 in</span>
+                </div>
+              </div>
+              <div class="m-body">
+                <div class="m-work">
+                  <div class="m-paper des-paper">
+                    <div class="m-guide" data-el="guide"><span class="m-pill">Safe area</span></div>
+                    <div class="m-banner">HARBOR &amp; PINE COFFEE - PRIORITY SHIPPING</div>
+                    <div>
+                      <div class="m-selbox" data-el="obj-shipto" style="display:inline-block">
+                        <span class="m-h tl"></span><span class="m-h tr"></span><span class="m-h bl"></span><span class="m-h br"></span>
+                        <span class="des-shipto"><span data-el="shipto-txt">SHIP TO</span><span class="m-caret" data-el="shipto-caret"></span></span>
+                      </div>
+                      <div class="m-selbox" data-el="obj-name" style="margin-top:4px;max-width:250px">
+                        <span class="m-h tl"></span><span class="m-h tr"></span><span class="m-h bl"></span><span class="m-h br"></span>
+                        <div class="des-name">Maya Okafor</div>
+                        <div class="des-sub">2210 Alder Street, Seattle, WA 98122</div>
+                      </div>
+                    </div>
+                    <div class="des-bc-wrap">
+                      <div class="m-selbox" data-el="obj-bc" style="display:inline-block">
+                        <span class="m-h tl"></span><span class="m-h tr"></span><span class="m-h bl"></span><span class="m-h br"></span>
+                        <div class="m-bars" data-el="bc-bars"></div>
+                      </div>
+                      <span class="hero-order">Code 128 · 20418</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="m-status"><span>Shipping labels · 4 x 2 in</span><span>Hold Alt to move freely</span></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Scene 3: Drag your data in (star scene) -->
+      <article class="scene rv" id="fill" data-demo="data">
+        <div class="scene-copy">
+          <span class="scene-num">03 · Data merge</span>
+          <h3>Drag your data in</h3>
+          <p class="scene-cap">Connect CSV, Excel, JSON, Google Sheets or Redash from Home &gt; Connect, drag columns straight onto fields and barcodes, and watch every row preview live.</p>
+          <ul class="step-chips" aria-label="Demo steps">
+            <li><button class="step-chip" type="button"><i></i>1. Connect CSV</button></li>
+            <li><button class="step-chip" type="button"><i></i>2. Drag columns</button></li>
+            <li><button class="step-chip" type="button"><i></i>3. Bind barcode</button></li>
+            <li><button class="step-chip" type="button"><i></i>4. Live row preview</button></li>
+          </ul>
+          <div class="demo-bar">
+            <div class="demo-prog" aria-hidden="true"><i></i></div>
+            <div class="demo-ctrls">
+              <button class="demo-btn" type="button" data-action="toggle" aria-pressed="false">Pause</button>
+              <button class="demo-btn" type="button" data-action="replay">Replay</button>
+            </div>
+          </div>
+        </div>
+        <div class="scene-media">
+          <div class="demo-stage demo-app" role="img" aria-label="Animation: clicking Home Connect CSV, sliding in the Data panel with name, city and order columns, dragging each chip onto the label fields and barcode, and flipping through live rows Maya Okafor, Tomas Berg, Priya Raman and Luca Ferri">
+            <div class="demo-win">
+              <div class="m-top">
+                <span class="m-dots"><i></i><i></i><i></i></span>
+                <span class="m-file">File</span>
+                <div class="m-tabs"><span class="m-tab on">Home</span><span class="m-tab">Label</span><span class="m-tab">Print</span><span class="m-tab">View</span><span class="m-tab">Help</span></div>
+              </div>
+              <div class="m-ribbon">
+                <div class="m-grp">
+                  <span class="m-rbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M4 4l7 17 2.5-6.5L20 12z"/></svg>Select</span>
+                  <span class="m-rbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>Text</span>
+                  <span class="m-rbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M4 6v12M8 6v12M12 6v12M16 6v12M20 6v12"/></svg>Barcode</span>
+                </div>
+                <div class="m-grp">
+                  <span class="m-rbtn" data-el="btn-connect"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>Connect &#9662;</span>
+                </div>
+                <div class="conn-menu" data-el="connect-menu">
+                  <div class="conn-item" data-el="opt-csv"><span>CSV file...</span><span>.csv</span></div>
+                  <div class="conn-item"><span>Excel workbook...</span><span>.xlsx</span></div>
+                  <div class="conn-item"><span>JSON / JSONL...</span><span>.json</span></div>
+                  <div class="conn-item"><span>Google Sheet...</span><span>Live</span></div>
+                  <div class="conn-item"><span>Redash query...</span><span>Live</span></div>
+                </div>
+              </div>
+              <div class="m-body">
+                <div class="m-work">
+                  <div class="m-paper data-paper">
+                    <div class="m-banner">HARBOR &amp; PINE COFFEE - PRIORITY SHIPPING</div>
+                    <div>
+                      <div class="m-kicker" style="margin-bottom:3px">SHIP TO</div>
+                      <div class="data-slot bound" data-el="slot-name"><span class="hero-name" style="font-size:20px">Maya Okafor</span></div>
+                      <div class="data-slot bound" data-el="slot-city" style="margin-top:4px"><span style="font-size:12px;color:#334155;font-weight:500">2210 Alder Street, Apt 4B<br>Seattle, WA 98122</span></div>
+                    </div>
+                    <div class="data-slot bound" data-el="slot-order">
+                      <div style="display:flex;align-items:center;justify-content:space-between"><div class="m-bars" style="height:26px;width:142px"></div><b style="font-size:11.5px;color:#0f172a">Order 20418</b></div>
+                    </div>
+                  </div>
+                </div>
+                <aside class="m-panel">
+                  <div class="m-ptabs"><span class="m-ptab" data-el="tab-obj">Object</span><span class="m-ptab on" data-el="tab-data">Data</span></div>
+                  <div class="d-panel-body" data-el="data-panel">
+                    <div class="d-src"><span>shipping-orders.csv</span><span>6 rows</span></div>
+                    <div class="d-chip" data-el="chip-name"><span class="d-chip-l">&#8942;&#8942; name</span><span class="d-chip-r on">On label</span></div>
+                    <div class="d-chip" data-el="chip-city"><span class="d-chip-l">&#8942;&#8942; city</span><span class="d-chip-r on">On label</span></div>
+                    <div class="d-chip" data-el="chip-order"><span class="d-chip-l">&#8942;&#8942; order</span><span class="d-chip-r on">On label</span></div>
+                    <div class="d-rowbar" data-el="row-bar">
+                      <span data-el="row-label">Row 1 of 6 · Maya</span>
+                      <span style="display:inline-flex;gap:3px"><span class="d-stepbtn">&lt;</span><span class="d-stepbtn">&gt;</span></span>
+                    </div>
+                  </div>
+                </aside>
+              </div>
+              <div class="m-status"><span>Drag any column onto a text box or barcode</span><span>6 rows loaded locally</span></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Scene 4: Print the whole sheet -->
+      <article class="scene flip rv" data-demo="print">
+        <div class="scene-copy">
+          <span class="scene-num">04 · Print &amp; history</span>
+          <h3>Print the whole sheet</h3>
+          <p class="scene-cap">Every print job runs pre-print checks before touching paper, fills the full 30-label sheet in order, and logs a one-click reprint entry in Print History.</p>
+          <ul class="step-chips" aria-label="Demo steps">
+            <li><button class="step-chip" type="button"><i></i>1. Pre-print checks</button></li>
+            <li><button class="step-chip" type="button"><i></i>2. Click Print</button></li>
+            <li><button class="step-chip" type="button"><i></i>3. Fill 30-label sheet</button></li>
+            <li><button class="step-chip" type="button"><i></i>4. Logged in history</button></li>
+          </ul>
+          <div class="demo-bar">
+            <div class="demo-prog" aria-hidden="true"><i></i></div>
+            <div class="demo-ctrls">
+              <button class="demo-btn" type="button" data-action="toggle" aria-pressed="false">Pause</button>
+              <button class="demo-btn" type="button" data-action="replay">Replay</button>
+            </div>
+          </div>
+        </div>
+        <div class="scene-media">
+          <div class="demo-stage demo-app" role="img" aria-label="Animation: Print tab ticking four pre-print checks green, clicking the Print button, filling all 30 Avery 5160 label slots in a wave, and adding a new Print History entry">
+            <div class="demo-win">
+              <div class="m-top">
+                <span class="m-dots"><i></i><i></i><i></i></span>
+                <span class="m-file">File</span>
+                <div class="m-tabs"><span class="m-tab">Home</span><span class="m-tab">Label</span><span class="m-tab on">Print</span><span class="m-tab">View</span><span class="m-tab">Help</span></div>
+              </div>
+              <div class="m-ribbon">
+                <div class="m-grp">
+                  <span class="m-rbtn primary" data-el="btn-print"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2"/><rect x="6" y="14" width="12" height="7"/></svg>Print</span>
+                  <span class="m-rbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>History</span>
+                </div>
+                <div class="m-grp">
+                  <span class="m-chip-bar">Printer: Brother HL-L2350DW</span>
+                  <span class="m-chip-bar">Start: #1</span>
+                </div>
+              </div>
+              <div class="pr-body">
+                <div class="pr-left">
+                  <div class="pr-card">
+                    <div class="pr-card-h"><span>Pre-print checks</span><span class="pr-badge" data-el="chk-badge">Ready · 30 labels</span></div>
+                    <div class="pr-checks">
+                      <div class="pr-chk ok"><i>&#10003;</i><span>Template matched: Avery 5160 (30 per sheet)</span></div>
+                      <div class="pr-chk ok"><i>&#10003;</i><span>All 30 rows bound, 0 missing fields</span></div>
+                      <div class="pr-chk ok"><i>&#10003;</i><span>Barcodes valid for Code 128</span></div>
+                      <div class="pr-chk ok"><i>&#10003;</i><span>Printer ready: Brother HL-L2350DW</span></div>
+                    </div>
+                  </div>
+                  <div class="pr-card" style="flex:1">
+                    <div class="pr-card-h"><span>Print History</span><span style="font-size:9px;color:var(--mi3)">Stored locally</span></div>
+                    <div class="pr-hist-row fresh" data-el="history-new"><span><b>Just now</b> · shipping.glabels · 30 labels</span><span class="pr-badge">Reprint</span></div>
+                    <div class="pr-hist-row"><span>Yesterday · warehouse-bins.glabels · 18 labels</span><span style="color:var(--mi3)">Reprint</span></div>
+                  </div>
+                </div>
+                <div class="pr-right">
+                  <div class="pr-sheet">{{PRINT_SLOTS}}</div>
+                  <div style="font-size:9.5px;color:var(--mi2);font-weight:600" data-el="sheet-cap">Printed 30 of 30 · Page 1 of 1</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Scene 5: Make any label fit -->
+      <article class="scene rv" data-demo="designer">
+        <div class="scene-copy">
+          <span class="scene-num">05 · Template designer</span>
+          <h3>Make any label fit</h3>
+          <p class="scene-cap">Using off-brand sheets or custom thermal rolls? The Product Template Designer resizes your label live as you type width, height and corner radius.</p>
+          <ul class="step-chips" aria-label="Demo steps">
+            <li><button class="step-chip" type="button"><i></i>1. Set width</button></li>
+            <li><button class="step-chip" type="button"><i></i>2. Set height</button></li>
+            <li><button class="step-chip" type="button"><i></i>3. Round corners</button></li>
+            <li><button class="step-chip" type="button"><i></i>4. Save template</button></li>
+          </ul>
+          <div class="demo-bar">
+            <div class="demo-prog" aria-hidden="true"><i></i></div>
+            <div class="demo-ctrls">
+              <button class="demo-btn" type="button" data-action="toggle" aria-pressed="false">Pause</button>
+              <button class="demo-btn" type="button" data-action="replay">Replay</button>
+            </div>
+          </div>
+        </div>
+        <div class="scene-media">
+          <div class="demo-stage demo-app" role="img" aria-label="Animation: Product Template Designer stepping through Size, Layout and Save while typing width 3.50 in, height 1.75 in and corner radius 0.18 in and resizing the label outline live">
+            <div class="demo-win">
+              <div class="m-top">
+                <span class="m-dots"><i></i><i></i><i></i></span>
+                <span class="m-win-title">Product Template Designer</span>
+              </div>
+              <div class="td-body">
+                <aside class="td-side">
+                  <div class="td-side-h">STEPS</div>
+                  <div class="td-step done"><i>1</i><span>Start</span></div>
+                  <div class="td-step done"><i>2</i><span>Name</span></div>
+                  <div class="td-step done"><i>3</i><span>Shape</span></div>
+                  <div class="td-step done"><i>4</i><span>Size</span></div>
+                  <div class="td-step done"><i>5</i><span>Layout</span></div>
+                  <div class="td-step done"><i>6</i><span>Save</span></div>
+                </aside>
+                <div class="td-main">
+                  <h4>Label dimensions</h4>
+                  <div class="td-cols">
+                    <div>
+                      <div class="td-field"><label>Width</label><div class="td-inp" data-el="inp-w"><span data-el="val-w">3.50</span><span style="color:var(--mi3)">in</span></div></div>
+                      <div class="td-field"><label>Height</label><div class="td-inp" data-el="inp-h"><span data-el="val-h">1.75</span><span style="color:var(--mi3)">in</span></div></div>
+                      <div class="td-field"><label>Corner radius</label><div class="td-inp" data-el="inp-r"><span data-el="val-r">0.18</span><span style="color:var(--mi3)">in</span></div></div>
+                    </div>
+                    <div class="td-well">
+                      <div class="td-live" data-el="live-label" style="width:166px;height:102px;border-radius:14px">
+                        <span class="td-dim-w" data-el="dim-w">3.50 in</span>
+                        <span class="td-dim-h" data-el="dim-h">1.75 in</span>
+                        <span>Custom Label</span>
+                      </div>
+                      <div class="td-saved on" data-el="td-saved">Saved to My Templates · 3.50 x 1.75 in</div>
+                    </div>
+                  </div>
+                  <div class="td-foot"><span class="m-btn">Back</span><span class="m-btn accent" data-el="btn-next">Next</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Scene 6: Command line -->
+      <article class="scene flip rv" data-demo="cli">
+        <div class="scene-copy">
+          <span class="scene-num">06 · Automation CLI</span>
+          <h3>Script batches from the command line</h3>
+          <p class="scene-cap">Validate batches with <code>--dry-run</code> and structured <code>--format json</code> output before sending a single label to the printer.</p>
+          <ul class="step-chips" aria-label="Demo steps">
+            <li><button class="step-chip" type="button"><i></i>1. Pass CSV batch</button></li>
+            <li><button class="step-chip" type="button"><i></i>2. Dry-run check</button></li>
+            <li><button class="step-chip" type="button"><i></i>3. JSON output</button></li>
+            <li><button class="step-chip" type="button"><i></i>4. Exit code 0</button></li>
+          </ul>
+          <div class="demo-bar">
+            <div class="demo-prog" aria-hidden="true"><i></i></div>
+            <div class="demo-ctrls">
+              <button class="demo-btn" type="button" data-action="toggle" aria-pressed="false">Pause</button>
+              <button class="demo-btn" type="button" data-action="replay">Replay</button>
+            </div>
+          </div>
+        </div>
+        <div class="scene-media">
+          <div class="demo-stage demo-cli" role="img" aria-label="Animation: terminal typing glabelsneo print shipping.glabels with CSV data, dry-run and JSON output, then streaming checked job results and exit code 0">
+            <div class="demo-win">
+              <div class="cli-top">
+                <div style="display:flex;align-items:center;gap:8px"><span class="m-dots"><i></i><i></i><i></i></span><span style="font-size:11px;font-weight:650;color:#cbd5e1">Terminal - glabelsneo</span></div>
+                <span class="cli-pill">bash</span>
+              </div>
+              <div class="cli-body">
+                <div class="cli-cmd-line"><span class="cli-prompt">$</span><span data-el="cli-cmd">glabelsneo print shipping.glabels --data orders.csv --printer default --dry-run --format json</span><span class="cli-caret" data-el="cli-caret"></span></div>
+                <ul class="cli-out">
+                  <li class="on"><span class="j-p">{</span></li>
+                  <li class="on">  <span class="j-k">"ok"</span><span class="j-p">:</span> <span class="j-b">true</span><span class="j-p">,</span> <span class="j-k">"dryRun"</span><span class="j-p">:</span> <span class="j-b">true</span><span class="j-p">,</span></li>
+                  <li class="on">  <span class="j-k">"warnings"</span><span class="j-p">: [],</span></li>
+                  <li class="on">  <span class="j-k">"jobs"</span><span class="j-p">: [{</span></li>
+                  <li class="on">    <span class="j-k">"index"</span><span class="j-p">:</span> <span class="j-n">1</span><span class="j-p">,</span> <span class="j-k">"status"</span><span class="j-p">:</span> <span class="j-s">"checked"</span><span class="j-p">,</span></li>
+                  <li class="on">    <span class="j-k">"file"</span><span class="j-p">:</span> <span class="j-s">"shipping.glabels"</span><span class="j-p">,</span></li>
+                  <li class="on">    <span class="j-k">"printer"</span><span class="j-p">:</span> <span class="j-s">"Brother QL-800"</span><span class="j-p">,</span></li>
+                  <li class="on">    <span class="j-k">"labels"</span><span class="j-p">:</span> <span class="j-n">6</span><span class="j-p">,</span> <span class="j-k">"pages"</span><span class="j-p">:</span> <span class="j-n">1</span></li>
+                  <li class="on">  <span class="j-p">}],</span></li>
+                  <li class="on">  <span class="j-k">"errors"</span><span class="j-p">: [],</span> <span class="j-k">"exitCode"</span><span class="j-p">:</span> <span class="j-n">0</span> <span class="j-p">}</span></li>
+                </ul>
+                <div class="cli-status on" data-el="cli-status">
+                  <span class="cli-ok">exit 0</span>
+                  <span class="cli-stat-t">6 labels checked · 0 warnings · 1 page ready</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
     </div>
   </div>
 </section>
@@ -72,6 +519,7 @@
     <button class="swatch" type="button" data-scheme="signal" aria-pressed="false" style="--c:#ea580c"><i></i>Signal</button>
     <button class="swatch" type="button" data-scheme="system" aria-pressed="false" style="--c:#2b7de9"><i></i>System</button>
   </div>
+  <p class="theme-note rv d2">Picking a theme also updates the interactive demo windows above.</p>
 </section>
 
 <section class="wrap" id="features">
@@ -101,38 +549,6 @@
   </div>
 </section>
 
-<section class="alt band" id="fill">
-  <div class="wrap">
-    <div class="sec-head rv">
-      <h2>Print a hundred different labels from one spreadsheet</h2>
-      <p>Connect CSV, Excel, JSON, Google Sheets or Redash from <b>Home &gt; Connect</b>, drag columns onto your label
-        with live row preview, and print from the <b>Print</b> tab with pre-print checks and Print History.</p>
-    </div>
-    <div class="demo rv d1" id="fill-demo">
-      <div class="csv" aria-label="Example spreadsheet rows">
-        <div class="csv-h"><span>shipping-orders.csv</span><span>6 rows</span></div>
-        <table><thead><tr><th>name</th><th>city</th><th>order</th></tr></thead><tbody>
-          <tr><td>Maya Okafor</td><td>Seattle, WA</td><td>20418</td></tr>
-          <tr><td>Tomas Berg</td><td>Portland, ME</td><td>20419</td></tr>
-          <tr><td>Priya Raman</td><td>San Francisco, CA</td><td>20420</td></tr>
-          <tr><td>Luca Ferri</td><td>Austin, TX</td><td>20421</td></tr>
-          <tr><td>Aiko Tanaka</td><td>Chicago, IL</td><td>20422</td></tr>
-          <tr><td>Sam Whitaker</td><td>Boulder, CO</td><td>20423</td></tr>
-        </tbody></table>
-      </div>
-      <div class="mini-sheet" role="img" aria-label="A sheet of ten shipping labels filling with the spreadsheet rows">
-        <div class="mini-lab"><b>Maya Okafor</b><span>Seattle, WA 98122</span><i></i></div>
-        <div class="mini-lab"><b>Tomas Berg</b><span>Portland, ME 04101</span><i></i></div>
-        <div class="mini-lab"><b>Priya Raman</b><span>San Francisco, CA</span><i></i></div>
-        <div class="mini-lab"><b>Luca Ferri</b><span>Austin, TX 78701</span><i></i></div>
-        <div class="mini-lab"><b>Aiko Tanaka</b><span>Chicago, IL 60657</span><i></i></div>
-        <div class="mini-lab"><b>Sam Whitaker</b><span>Boulder, CO 80302</span><i></i></div>
-        <div class="mini-lab empty"></div><div class="mini-lab empty"></div><div class="mini-lab empty"></div><div class="mini-lab empty"></div>
-      </div>
-    </div>
-  </div>
-</section>
-
 <section class="wrap" id="templates">
   <div class="sec-head rv">
     <h2>Works with the label stock you already have</h2>
@@ -156,9 +572,10 @@
     </div>
     <div class="table-wrap rv d1">
       <table class="cmp">
-        <thead><tr><th></th><th>gLabels Neo</th><th>Typical online label makers</th></tr></thead>
+        <thead><tr><th></th><th>gLabels Neo</th><th>Typical online or commercial label makers</th></tr></thead>
         <tbody>
           <tr><th scope="row">Cost</th><td><span class="yes">Free</span>, open source (GPL)</td><td>Often a free trial, then paid plans or fees to remove limits</td></tr>
+          <tr><th scope="row">Barcodes and 2D codes</th><td><span class="yes">Included free</span> (Code 128, Code 39, EAN-13, UPC-A, Data Matrix and more)</td><td>Often gated behind paid tiers (for example, <a href="https://azurelabel.com/purchase" rel="noopener nofollow">AzureLabel</a> leaves barcodes out of its free edition; Pro starts at $19.35/mo as of Nov 2026)</td></tr>
           <tr><th scope="row">Account</th><td>None needed</td><td>Often required to save or print</td></tr>
           <tr><th scope="row">Works offline</th><td><span class="yes">Yes</span></td><td>Usually needs an internet connection</td></tr>
           <tr><th scope="row">Your data</th><td>Stays on your computer</td><td>Usually stored on the vendor's servers</td></tr>

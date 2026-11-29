@@ -120,23 +120,23 @@ SHAPE_NAMES = {"rectangle": "Rectangular", "round": "Round", "ellipse": "Oval", 
 # ---------------------------------------------------------------------------------------------
 
 NAV = [
-    ("Features", "/#features"),
-    ("Templates", "/templates/"),
-    ("Download", "/#download"),
-    ("FAQ", "/#faq"),
+    ("Features", "/#features", "features"),
+    ("Demos", "/#demos", "demos"),
+    ("Templates", "/templates/", "templates"),
+    ("Download", "/#download", "download"),
 ]
 
 THEME_INIT = ("try{var t=localStorage.getItem('gn-theme');"
               "if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}")
 
 
-def page(title, description, path, body, jsonld=None, extra_head="", body_class="", noindex=False):
+def page(title, description, path, body, jsonld=None, extra_head="", body_class="", noindex=False, extra_scripts=""):
     canonical = absolute(path)
     og = absolute(OG_IMAGE)
     ld = ""
     for block in (jsonld or []):
         ld += '<script type="application/ld+json">%s</script>\n' % json.dumps(block, separators=(",", ":"))
-    nav = "".join('<a href="%s">%s</a>' % (esc(url(p)), esc(n)) for n, p in NAV)
+    nav = "".join('<a href="%s" data-nav="%s">%s</a>' % (esc(url(p)), esc(k), esc(n)) for n, p, k in NAV)
     robots = '<meta name="robots" content="noindex">\n' if noindex else ""
     return """<!doctype html>
 <html lang="en">
@@ -208,12 +208,12 @@ def page(title, description, path, body, jsonld=None, extra_head="", body_class=
   </div>
 </footer>
 <script src="{js}" defer></script>
-</body>
+{extra_scripts}</body>
 </html>
 """.format(title=esc(title), desc=esc(description), canonical=esc(canonical), og=esc(og), site=SITE_NAME,
-           robots=robots, body_class=body_class, extra_head=extra_head, ld=ld, theme_init=THEME_INIT,
-           favicon=esc(url("/assets/favicon.svg")), css=esc(url("/assets/style.css")), js=esc(url("/assets/app.js")),
-           home=esc(url("/")), logo=esc(url("/assets/logo-horizontal.svg")),
+           robots=robots, body_class=body_class, extra_head=extra_head, extra_scripts=extra_scripts, ld=ld,
+           theme_init=THEME_INIT, favicon=esc(url("/assets/favicon.svg")), css=esc(url("/assets/style.css")),
+           js=esc(url("/assets/app.js")), home=esc(url("/")), logo=esc(url("/assets/logo-horizontal.svg")),
            logo_dark=esc(url("/assets/logo-horizontal-onDark.svg")),
            nav=nav, dl=esc(url("/#download")), body=body, features=esc(url("/#features")),
            templates=esc(url("/templates/")), privacy=esc(url("/privacy/")), repo=REPO)
@@ -496,38 +496,24 @@ def _rand(seed):
         yield state / 0x7FFFFFFF
 
 
-def hero_grid():
-    lines = []
-    for x in range(100 + 22, 540, 22):
-        lines.append('<line x1="%d" y1="134" x2="%d" y2="374"/>' % (x, x))
-    for y in range(132 + 22, 376, 22):
-        lines.append('<line x1="102" y1="%d" x2="538" y2="%d"/>' % (y, y))
-    return "".join(lines)
-
-
-def hero_datamatrix():
+def hero_dm_svg():
     rnd = _rand(7)
-    n, size, x0, y0 = 11, 7, 408, 196
+    n, size = 11, 5
     cells = []
-    i = 0
     for r in range(n):
         for c in range(n):
             solid = (c == 0) or (r == n - 1) or (c % 2 == 0 and r == 0) or (r % 2 == 0 and c == n - 1)
-            if solid or (0 < c < n - 1 and r < n - 1 and next(rnd) > 0.5 and r > 0):
-                cells.append('<rect class="cell" style="--i:%d" x="%d" y="%d" width="%d" height="%d"/>' % (i, x0 + c * size, y0 + r * size, size, size))
-                i += 1
-    return "".join(cells)
+            if solid or (0 < c < n - 1 and 0 < r < n - 1 and next(rnd) > 0.5):
+                cells.append('<rect x="%d" y="%d" width="%d" height="%d" fill="#0f172a"/>' % (c * size, r * size, size, size))
+    return '<svg class="hero-dm" viewBox="0 0 55 55" aria-hidden="true">%s</svg>' % "".join(cells)
 
 
-def hero_barcode():
-    rnd = _rand(21)
-    x, bars, i = 136, [], 0
-    while x < 300:
-        w = 1.5 + int(next(rnd) * 3) * 1.5
-        bars.append('<rect style="--i:%d" x="%.1f" y="304" width="%.1f" height="46"/>' % (i, x, w))
-        x += w + 1.5 + int(next(rnd) * 2) * 1.5
-        i += 1
-    return "".join(bars)
+def pick_slots_html():
+    return "".join('<i class="pick-slot on"></i>' for _ in range(30))
+
+
+def print_slots_html():
+    return "".join('<div class="pr-slot fill"><b></b><s></s></div>' for _ in range(30))
 
 # ---------------------------------------------------------------------------------------------
 # Site
@@ -601,13 +587,16 @@ def main():
     landing = (landing.replace("{{BASE}}", BASE).replace("{{DOWNLOAD}}", DOWNLOAD).replace("{{REPO}}", REPO)
                .replace("{{TEMPLATES_RAW}}", str(len(templates)))
                .replace("{{TEMPLATES}}", "{:,}".format(len(templates))).replace("{{MAKERS}}", str(len(by_brand)))
-               .replace("{{GRID}}", hero_grid()).replace("{{DATAMATRIX}}", hero_datamatrix())
-               .replace("{{BARCODE}}", hero_barcode()).replace("{{POPULAR}}", chips))
+               .replace("{{HERO_DM}}", hero_dm_svg()).replace("{{PICK_SLOTS}}", pick_slots_html())
+               .replace("{{PRINT_SLOTS}}", print_slots_html()).replace("{{POPULAR}}", chips))
     with open(os.path.join(HERE, "src", "landing.json"), encoding="utf-8") as f:
         meta = json.load(f)
     ld = json.loads(json.dumps(meta["jsonld"]).replace("{{ORIGIN}}", ORIGIN + BASE).replace("{{REPO}}", REPO)
                     .replace("{{DOWNLOAD}}", DOWNLOAD))
-    write(out, "/index.html", page(meta["title"], meta["description"], "/", landing, ld, body_class="home"))
+    demos_head = '<link rel="stylesheet" href="%s">\n' % esc(url("/assets/demos.css"))
+    demos_script = '<script src="%s" defer></script>\n' % esc(url("/assets/demos.js"))
+    write(out, "/index.html", page(meta["title"], meta["description"], "/", landing, ld,
+                                   extra_head=demos_head, body_class="home", extra_scripts=demos_script))
 
     # Privacy policy (required for Google OAuth brand verification; linked from every page's footer).
     # Every statement here was checked against the code: see docs/GOOGLE-SHEETS-SETUP.md and the

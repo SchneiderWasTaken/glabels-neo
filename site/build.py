@@ -24,6 +24,9 @@
 
     SITE_ORIGIN   scheme and host the site is served from  (default https://schneiderwastaken.github.io)
     SITE_BASE     path prefix, "" for a custom domain       (default /glabels-neo)
+    MATOMO_URL    visitor analytics: the Matomo server, e.g. https://matomo.example.com/   (default: none)
+    MATOMO_SITE_ID   the site's ID in that Matomo (a number)                             (default: none)
+                  Tracking is added to every page only when both are set; otherwise the site has no analytics.
 
 The pages are:
   index.html                       the landing page (site/src/index.html)
@@ -35,6 +38,7 @@ The pages are:
 import html
 import json
 import os
+import re
 import shutil
 import sys
 from collections import defaultdict
@@ -54,6 +58,44 @@ SITE_NAME = "gLabels Neo"
 OG_IMAGE = "/assets/img/og.png"
 
 esc = html.escape
+
+
+# ---------------------------------------------------------------------------------------------
+# Visitor analytics (Matomo), off unless MATOMO_URL and MATOMO_SITE_ID are both set
+# ---------------------------------------------------------------------------------------------
+
+def _matomo_config():
+    tracker = os.environ.get("MATOMO_URL", "").strip()
+    site_id = os.environ.get("MATOMO_SITE_ID", "").strip()
+    if not tracker and not site_id:
+        return None
+    if not tracker or not site_id:
+        sys.exit("MATOMO_URL and MATOMO_SITE_ID must be set together (or both left empty for no analytics)")
+    if not re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?", tracker):
+        sys.exit("MATOMO_URL must be a plain https:// address, e.g. https://matomo.example.com/")
+    if not re.fullmatch(r"[0-9]+", site_id):
+        sys.exit("MATOMO_SITE_ID must be a number")
+    return tracker.rstrip("/") + "/", site_id
+
+
+MATOMO = _matomo_config()
+
+
+def analytics_head():
+    """Matomo's standard tracking code, set up to keep no cookies and to honour Do Not Track."""
+    if not MATOMO:
+        return ""
+    tracker, site_id = MATOMO
+    return ("<script>\n"
+            "var _paq=window._paq=window._paq||[];\n"
+            "_paq.push(['setDoNotTrack',true]);\n"
+            "_paq.push(['disableCookies']);\n"
+            "_paq.push(['trackPageView']);\n"
+            "_paq.push(['enableLinkTracking']);\n"
+            "(function(){var u=%s;_paq.push(['setTrackerUrl',u+'matomo.php']);_paq.push(['setSiteId',%s]);"
+            "var d=document,g=d.createElement('script'),s=d.getElementsByTagName('script')[0];"
+            "g.async=true;g.src=u+'matomo.js';s.parentNode.insertBefore(g,s);})();\n"
+            "</script>\n") % (json.dumps(tracker), json.dumps(site_id))
 
 
 def url(path):
@@ -158,7 +200,7 @@ def page(title, description, path, body, jsonld=None, extra_head="", body_class=
 <link rel="icon" type="image/svg+xml" href="{favicon}">
 <link rel="stylesheet" href="{css}">
 <script>{theme_init}</script>
-{extra_head}{ld}</head>
+{analytics}{extra_head}{ld}</head>
 <body class="{body_class}">
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
@@ -195,6 +237,7 @@ def page(title, description, path, body, jsonld=None, extra_head="", body_class=
       <h2>Project</h2>
       <a href="{about}">About the developer</a>
       <a href="{repo}">Source code on GitHub</a>
+      <a href="{repo}">Star on GitHub</a>
       <a href="{repo}/issues">Report a problem</a>
       <a href="{privacy}">Privacy</a>
       <a href="{repo}/blob/main/docs/CONTRIBUTING.md">Contribute</a>
@@ -214,7 +257,7 @@ def page(title, description, path, body, jsonld=None, extra_head="", body_class=
 </html>
 """.format(title=esc(title), desc=esc(description), canonical=esc(canonical), og=esc(og), site=SITE_NAME,
            robots=robots, body_class=body_class, extra_head=extra_head, extra_scripts=extra_scripts, ld=ld,
-           theme_init=THEME_INIT, favicon=esc(url("/assets/favicon.svg")), css=esc(url("/assets/style.css")),
+           theme_init=THEME_INIT, analytics=analytics_head(), favicon=esc(url("/assets/favicon.svg")), css=esc(url("/assets/style.css")),
            js=esc(url("/assets/app.js")), home=esc(url("/")), logo=esc(url("/assets/logo-horizontal.svg")),
            logo_dark=esc(url("/assets/logo-horizontal-onDark.svg")),
            nav=nav, dl=esc(url("/#download")), body=body, features=esc(url("/#features")),
@@ -533,6 +576,22 @@ def copy_tree(src, dst):
         shutil.copytree(src, dst, dirs_exist_ok=True)
 
 
+def website_privacy():
+    """The privacy policy's section on this website: present only when visitor analytics are on."""
+    if not MATOMO:
+        return ""
+    return (
+        '<h2>This website</h2>'
+        '<p>This website, unlike the app, counts its visitors with <a href="https://matomo.org/">Matomo</a>, an '
+        'open-source analytics tool that the developer runs on their own server. When you visit, it records which '
+        'pages you view, which links and downloads you click, the site that sent you here, your browser, operating '
+        'system and screen size, and an approximate location worked out from your IP address. It sets no cookies, '
+        'and it records nothing if your browser sends a Do Not Track signal. The data stays on that server. It is '
+        'used only to see how people find and use gLabels Neo, and it is not sold, shared or used for '
+        'advertising.</p>'
+    )
+
+
 def main():
     out = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(HERE, "dist")
     # Empty the folder rather than removing it (a web server may be running in it)
@@ -728,6 +787,7 @@ def main():
         'there.</li>'
         '</ul>'
         '<p>There is no analytics, telemetry, crash reporting, advertising or tracking code in gLabels Neo.</p>'
+        '{{WEBSITE}}'
         '<h2>Children</h2>'
         '<p>gLabels Neo is not directed at children under 13. If you think a child has sent personal information '
         'through a bug report, contact us as described below so the report can be removed.</p>'
@@ -738,7 +798,7 @@ def main():
         '<p>Questions and privacy requests go to the <a href="{{REPO}}/issues">gLabels Neo GitHub issues</a>. Issues '
         'are public, so do not put personal details in them.</p>'
         '</section>'
-    ).replace("{{REPO}}", esc(REPO))
+    ).replace("{{REPO}}", esc(REPO)).replace("{{WEBSITE}}", website_privacy())
     write(out, "/privacy/index.html",
           page("Privacy Policy | " + SITE_NAME,
                "How gLabels Neo handles local data and Google Sheets OAuth permissions.",

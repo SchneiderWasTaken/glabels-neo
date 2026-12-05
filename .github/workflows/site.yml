@@ -4,6 +4,10 @@
 #   1. Settings > Pages > Build and deployment > Source: GitHub Actions
 #   2. Settings > Secrets and variables > Actions > Variables: PAGES_ENABLED = true
 # For a custom domain also set SITE_ORIGIN (https://example.com) and SITE_BASE (/).
+# Visitor analytics (Matomo) are off until both of these Actions variables are set:
+#   MATOMO_URL      your Matomo address, e.g. https://matomo.example.com/
+#   MATOMO_SITE_ID  the website's ID in Matomo (a number)
+# The tracker keeps no cookies and honours Do Not Track; see analytics_head() in site/build.py.
 # See docs/plans/mvp-2-website.md.
 
 name: Site
@@ -36,6 +40,8 @@ permissions:
 env:
   SITE_ORIGIN: ${{ vars.SITE_ORIGIN || 'https://schneiderwastaken.github.io' }}
   SITE_BASE: ${{ vars.SITE_BASE || '/glabels-neo' }}
+  MATOMO_URL: ${{ vars.MATOMO_URL }}
+  MATOMO_SITE_ID: ${{ vars.MATOMO_SITE_ID }}
 
 jobs:
   build:

@@ -18,6 +18,7 @@
   <a href="https://github.com/SchneiderWasTaken/glabels-neo/releases/latest"><img src="https://img.shields.io/github/v/release/SchneiderWasTaken/glabels-neo?label=download&color=4f46e5" alt="Latest release"></a>
   <a href="https://github.com/SchneiderWasTaken/glabels-neo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/SchneiderWasTaken/glabels-neo/ci.yml?branch=main&label=build" alt="Build status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL v3+"></a>
+  <a href="https://github.com/SchneiderWasTaken/glabels-neo/stargazers"><img src="https://img.shields.io/github/stars/SchneiderWasTaken/glabels-neo?style=flat&color=4f46e5" alt="GitHub stars"></a>
 </p>
 
 <p align="center">
@@ -54,6 +55,10 @@ downloads in the background (in any folder you can write to) and swaps the new v
 so the next start is already current. See [Automatic updates](docs/AUTO-UPDATE.md).
 
 > A Windows installer (see [Automatic updates](docs/AUTO-UPDATE.md#planned-a-windows-installer-tabled-to-do)), AppImage/Flatpak, code signing and package-manager support (winget, Homebrew, Scoop) are planned - see the [roadmap](docs/ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
+
+> ⭐ **Did gLabels Neo save you some time?** Press **Star** at the top of the
+> [GitHub page](https://github.com/SchneiderWasTaken/glabels-neo). It's free, takes one click, and stars are how
+> other people looking for a free label maker find the project.
 
 
 ## A modern, ribbon-style editor

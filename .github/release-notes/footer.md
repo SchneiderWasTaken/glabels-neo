@@ -8,6 +8,10 @@
 
 Verify a download with `SHA256SUMS`. Build provenance attestations are published with this release (`gh attestation verify <file> --repo @REPO@`). `glabels-neo-update-manifest.json` is what the in-app updater reads; it is covered by the attestation but is not listed in `SHA256SUMS`.
 
+## Like gLabels Neo?
+
+⭐ If it saved you some time, please press **Star** on the [GitHub page](@REPO_URL@). It's free, takes one click, and stars are how other people looking for a free label maker find the project. Found a problem instead? [Open an issue](@REPO_URL@/issues) and I'll take a look.
+
 ## License and corresponding source
 
 gLabels Neo is free software, licensed under the **GNU General Public License, version 3 or (at your option) any later version**. It is a modified version of [gLabels](https://github.com/j-evins/glabels-qt) by Jaye Evins and contributors; see `CREDITS.md` and `docs/CHANGES-FROM-UPSTREAM.md`. The bundled `glbarcode++` library is under the LGPL-3.0-or-later and the label template database under the MIT license. Every package contains `LICENSE`, `THIRD-PARTY-NOTICES.md` and a `licenses/` folder with the license texts of everything it bundles.
